@@ -1,0 +1,12 @@
+# Dependencies & build output
+node_modules/
+main.js
+main.js.map
+*.hotreload
+.DS_Store
+Thumbs.db
+
+# Local test & device artifacts
+coverage/
+*.log
+.tmp/

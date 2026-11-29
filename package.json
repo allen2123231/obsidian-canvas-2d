@@ -1,0 +1,34 @@
+{
+  "name": "obsidian-canvas-2d",
+  "version": "0.1.0-alpha.1",
+  "description": "High-performance HTML5 2D Canvas engine for Obsidian .canvas files with Canvas Enhance collapse/LOD semantics and S-Pen support.",
+  "main": "main.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node scripts/esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "version": "node scripts/version-bump.mjs && git add manifest.json versions.json",
+    "deploy:adb": "powershell -ExecutionPolicy Bypass -File scripts/deploy-adb.ps1"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "json-canvas",
+    "canvas",
+    "2d-canvas",
+    "tablet",
+    "s-pen"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "builtin-modules": "^4.0.0",
+    "esbuild": "^0.25.0",
+    "obsidian": "^1.8.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,0 +1,24 @@
+/* Canvas 2D Pro Plugin Styles */
+.canvas-2d-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--canvas-background, #2E3440);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvas-2d-surface {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.canvas-2d-overlay-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
