@@ -1,7 +1,15 @@
 import { TextFileView, WorkspaceLeaf } from "obsidian";
 import { CanvasDataStore } from "../core/CanvasDataStore";
+import {
+  computeGraphVisibility,
+  toggleGroupCollapse,
+  toggleMindmapCollapse,
+  type GraphVisibilityState,
+} from "../core/GraphEngine";
+import type { EdgeSide } from "../core/types";
 import { computeDocumentBounds, Viewport } from "../core/Viewport";
 import { InputController } from "../input/InputController";
+import { AnimationEngine } from "../render/AnimationEngine";
 import { Canvas2DRenderer } from "../render/Canvas2DRenderer";
 import { ReservedInkLayer } from "../render/InkLayer";
 import type Canvas2DPlugin from "../main";
@@ -17,6 +25,10 @@ export class Canvas2DView extends TextFileView {
   private store: CanvasDataStore = new CanvasDataStore();
   private viewport: Viewport = new Viewport();
   private inkLayer = new ReservedInkLayer();
+  private animations = new AnimationEngine();
+  private visibility: GraphVisibilityState = computeGraphVisibility(
+    this.store.getDocument(),
+  );
 
   private containerElRef: HTMLDivElement | null = null;
   private canvasEl: HTMLCanvasElement | null = null;
@@ -59,9 +71,16 @@ export class Canvas2DView extends TextFileView {
       this.inkLayer,
       {
         getDocument: () => this.store.getDocument(),
+        getVisibility: () => this.visibility,
         getLodOverviewThreshold: () =>
           this.plugin.settings.lodOverviewThreshold,
         isInkDrawingMode: () => false, // Reserved for future S-Pen Ink drawing toggle
+        onToggleGroupCollapse: (groupId) => {
+          this.handleToggleGroupCollapse(groupId);
+        },
+        onToggleMindmapCollapse: (nodeId, side) => {
+          this.handleToggleMindmapCollapse(nodeId, side);
+        },
         onOpenWikilink: (target) => {
           void this.app.workspace.openLinkText(
             target,
@@ -91,16 +110,24 @@ export class Canvas2DView extends TextFileView {
         doc: this.store.getDocument(),
         viewport: this.viewport,
         inkLayer: this.inkLayer,
+        visibility: this.visibility,
+        animations: this.animations,
         interaction: this.input?.interaction ?? {
           selectedNodeId: null,
           hoveredNodeId: null,
           hoveredWikilink: null,
+          hoveredGroupToggleId: null,
+          hoveredMindmapHandle: null,
         },
         showDotGrid: this.plugin.settings.showDotGrid,
         lodOverviewThreshold: this.plugin.settings.lodOverviewThreshold,
         lodDetailThreshold: this.plugin.settings.lodDetailThreshold,
       }),
-      this.input.stepAnimation,
+      (now) => {
+        const inertiaActive = this.input?.stepAnimation(now) ?? false;
+        const animActive = this.animations.step(now);
+        return inertiaActive || animActive;
+      },
     );
 
     this.resizeObserver = new ResizeObserver((entries) => {
@@ -151,11 +178,13 @@ export class Canvas2DView extends TextFileView {
 
   setViewData(data: string, clear: boolean): void {
     this.store = CanvasDataStore.parse(data);
+    this.visibility = computeGraphVisibility(this.store.getDocument());
     const ext = this.store.getDocument()["x-canvas-2d"];
     this.inkLayer.setEnabled(this.plugin.settings.enableInkLayer);
     this.inkLayer.setStrokes(ext?.inkStrokes ?? []);
 
     if (clear) {
+      this.animations.clear();
       this.pendingInitialFit = true;
     }
 
@@ -175,8 +204,39 @@ export class Canvas2DView extends TextFileView {
 
   clear(): void {
     this.store = new CanvasDataStore();
+    this.visibility = computeGraphVisibility(this.store.getDocument());
+    this.animations.clear();
     this.pendingInitialFit = true;
     this.renderer?.markDirty();
+  }
+
+  private handleToggleGroupCollapse(groupId: string): void {
+    const doc = this.store.getDocument();
+    const res = toggleGroupCollapse(doc, groupId);
+    if (!res) return;
+
+    this.animations.animateGroupHeight(res.groupId, res.fromHeight, res.toHeight);
+    if (res.action === "expand" && res.affectedNodes.length > 0) {
+      this.animations.animateNodesFadeIn(res.affectedNodes.map((n) => n.id));
+    }
+
+    this.visibility = computeGraphVisibility(doc);
+    this.renderer?.markDirty();
+    this.requestSave();
+  }
+
+  private handleToggleMindmapCollapse(nodeId: string, side: EdgeSide): void {
+    const doc = this.store.getDocument();
+    const res = toggleMindmapCollapse(doc, nodeId, side);
+    if (!res) return;
+
+    if (res.action === "expand" && res.subtreeNodeIds.length > 0) {
+      this.animations.animateNodesFadeIn(res.subtreeNodeIds);
+    }
+
+    this.visibility = computeGraphVisibility(doc);
+    this.renderer?.markDirty();
+    this.requestSave();
   }
 
   public fitToView(): void {

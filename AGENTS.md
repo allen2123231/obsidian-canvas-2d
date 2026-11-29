@@ -20,12 +20,21 @@
 ## 2. Current Status & Next Tasks
 > **ALWAYS update this section AND `docs/DEVLOG.md` before finishing any coding session or merging a PR.**
 
-- **Current Version**: `0.1.0-alpha.1` (Phase 1 MVP 2D Viewer implemented & verified on Tab S11 on branch `feat/p1-mvp-2d-viewer`)
-- **Active Milestone**: **`v0.1.0` — Phase 1: MVP 2D Viewer & Core Navigation** (ready for PR/merge into `main`)
-- **Immediate Next Steps**:
-  1. Commit & push `feat/p1-mvp-2d-viewer`, verify GitHub Actions CI green, and merge PR into `main` (closing Issues `#1` & `#2`).
-  2. Begin **Milestone `v0.2.0` (Phase 2 — Issue `#3`)**: implement `GraphEngine` for Collapsible Groups (`⊖`/`⊕` with `canvas-enhance` `collapsed`/`collapsedData` schema from ADR-006) and 4-direction Mindmap subtree collapse (`mindmapCollapsed`) with 240ms spring animations.
-  3. Profile & optimize 90th percentile frame time (`13ms` → `< 8.3ms`) on Samsung Tab S11.
+- **Current Version**: `0.1.0-alpha.1` (Phase 1 & Phase 2 merged into `main`; Issues `#1`, `#2`, `#3` closed)
+- **Active Milestone**: **`v0.3.0` — Phase 3: Editing & S-Pen Polish** (Issue `#4`)
+- **Locked Visual Design System (V1 Nord Frost — Apple × Antigravity)**:
+  - Single source of truth: `docs/DESIGN.md` + Google Stitch reference screen `.stitch/designs/mcp-toolkit-tablet.png` (Stitch Project ID: `716278935427476617`, Screen ID: `aa9c571b667a46dca2ab113054c2d791`).
+  - **Idle Reading**: 0 collapse buttons visible; frameless Apple group labels (`● Title`); unified `r = 14` Frost cards with vertical gradient & `1px` top specular highlight.
+  - **Contextual Reveal (Tap-to-Select / S-Pen Hover)**: Pure-icon non-white V1 Nord Frost circular buttons (`#2E3847` fill + `accent` rim) — `⌃` immediately beside group title (zero Chinese text) and `−` at mindmap outgoing edge anchors.
+  - **Collapsed States**: Groups fold into V1 Nord Frost **iOS Notification Stack** (1 delicate recessed stack sheet behind + frost gradient + muted count + circular `›`); mindmap subtrees fold into a V1 Nord Frost circular count orb.
+- **Immediate Next Steps for Next AI**:
+  1. *(Quick polish)* In `src/render/Canvas2DRenderer.ts`, skip drawing the extra Overview status dot when a card title already begins with a colored circle emoji (`🟢`/`🔵`/`🟣`/`🟡`/`⚪`/`🎯`).
+  2. Begin **Milestone `v0.3.0` (Phase 3 — Issue `#4`)** on a new branch `feat/p3-editing-spen`:
+     - Card & group drag/resize (S-Pen precision + touch selection handles)
+     - Double-tap `text` card → mount single lightweight on-demand DOM editor in `.canvas-2d-overlay-layer`
+     - Bottom floating creation dock (add text/file/group cards) + drag-to-connect edges
+     - Undo/Redo stack + debounced lossless `.canvas` write-back (`CanvasDataStore`)
+     - S-Pen side-button actions & `InkLayer` toggle readiness (`src/render/InkLayer.ts`)
 
 ---
 
