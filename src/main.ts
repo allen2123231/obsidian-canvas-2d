@@ -9,6 +9,8 @@ import { CANVAS_2D_VIEW_TYPE, Canvas2DView } from "./view/Canvas2DView";
 export default class Canvas2DPlugin extends Plugin {
   settings: Canvas2DSettings = { ...DEFAULT_SETTINGS };
   private bypassAutoOpenPaths = new Set<string>();
+  private nativePreferredLeaves = new WeakSet<WorkspaceLeaf>();
+  private seenLeaves = new WeakSet<WorkspaceLeaf>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -31,7 +33,17 @@ export default class Canvas2DPlugin extends Plugin {
       },
     });
 
-    // Auto-open .canvas files in 2D Engine on tablet/mobile when enabled
+    // Respect leaves already restored as Native Canvas on startup so users can
+    // keep a Native Canvas tab alongside a 2D Engine tab for side-by-side comparison.
+    this.app.workspace.onLayoutReady(() => {
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        if (leaf.view.getViewType() === "canvas") {
+          this.seenLeaves.add(leaf);
+        }
+      });
+    });
+
+    // Auto-open newly opened .canvas files in 2D Engine on tablet/mobile when enabled
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
         if (!leaf) return;
@@ -40,14 +52,18 @@ export default class Canvas2DPlugin extends Plugin {
     );
   }
 
-  markBypassAutoOpen(filePath: string): void {
+  markBypassAutoOpen(filePath: string, leaf?: WorkspaceLeaf): void {
     this.bypassAutoOpenPaths.add(filePath);
+    if (leaf) {
+      this.nativePreferredLeaves.add(leaf);
+    }
   }
 
   private async maybeAutoSwitchTo2D(leaf: WorkspaceLeaf): Promise<void> {
     if (!this.settings.autoOpenOnTablet) return;
     if (!Platform.isMobile) return;
     if (leaf.view.getViewType() !== "canvas") return;
+    if (this.nativePreferredLeaves.has(leaf) || this.seenLeaves.has(leaf)) return;
 
     const state = leaf.getViewState().state as { file?: string } | undefined;
     const filePath = state?.file;
@@ -55,6 +71,7 @@ export default class Canvas2DPlugin extends Plugin {
 
     if (this.bypassAutoOpenPaths.has(filePath)) {
       this.bypassAutoOpenPaths.delete(filePath);
+      this.nativePreferredLeaves.add(leaf);
       return;
     }
 
@@ -74,9 +91,11 @@ export default class Canvas2DPlugin extends Plugin {
     if (!(file instanceof TFile)) return;
 
     if (viewType === CANVAS_2D_VIEW_TYPE) {
-      this.markBypassAutoOpen(file.path);
+      this.markBypassAutoOpen(file.path, leaf);
       await leaf.setViewState({ type: "canvas", state: { file: file.path } });
     } else {
+      this.nativePreferredLeaves.delete(leaf);
+      this.seenLeaves.delete(leaf);
       await leaf.setViewState({ type: CANVAS_2D_VIEW_TYPE, state: { file: file.path } });
     }
   }

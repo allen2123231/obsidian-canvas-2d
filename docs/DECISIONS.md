@@ -49,3 +49,21 @@ This log records key technical decisions, alternatives considered, and rationale
 - **Context**: Development may continue on different PCs or with different AI assistants.
 - **Decision**: Maintain `AGENTS.md` (onboarding + current status), `docs/DEVLOG.md` (chronological log), `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, and `docs/HANDOFF.md` in-repo, plus GitHub Milestones/Issues and CI/CD workflows.
 - **Consequences**: Any engineer or AI can clone the repo and resume productively within 2 minutes.
+
+---
+
+## ADR-006: Canvas Enhance (`v1.0.13`) State Schema Compatibility
+- **Date**: 2026-11-29
+- **Status**: Accepted
+- **Context**: Inspected `canvas-enhance` v1.0.13 (`joeytoday`) and real vault file `/sdcard/Documents/McpToolkit/MCP Toolkit 總覽.canvas` (35 nodes: 5 groups + 30 text cards, 15 edges) directly on Samsung Galaxy Tab S11.
+- **Observed Schema**:
+  - **Collapsible Group** (`node.type === "group"`):
+    - `collapsed?: boolean`
+    - `collapsedData?: { nodes: CanvasNode[]; edges: CanvasEdge[]; [key: string]: unknown }` — child node coordinates in `collapsedData.nodes` are stored **relative** to the group's `(x, y)` and offset back by `(+group.x, +group.y)` when expanded.
+  - **Mindmap Subtree Collapse** (any node):
+    - `mindmapCollapsed?: boolean | EdgeSide[]` — `true` or non-empty list of collapsed directions; deleted when no directions remain collapsed.
+  - **Obsidian / Canvas Enhance Edge & Document Metadata**:
+    - Edge fields: `fromFloating?: boolean`, `toFloating?: boolean`, `styleAttributes?: { path?: string | null; pathfindingMethod?: string }`
+    - Document field: `metadata?: { version?: string; frontmatter?: Record<string, unknown> }`
+- **Decision**: Preserve all of these fields verbatim through `CanvasDataStore` (Phase 1), and adopt the exact `collapsed` / `collapsedData` / `mindmapCollapsed` representation in Phase 2 (`v0.2.0`) so collapsing a group or mindmap subtree on Tab S11 stays 100% compatible with `canvas-enhance` on Desktop Obsidian.
+- **Consequences**: Zero vendor lock-in and seamless round-trip between Desktop (`canvas-enhance`) and Tablet (`obsidian-canvas-2d`).
