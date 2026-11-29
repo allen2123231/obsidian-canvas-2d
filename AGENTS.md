@@ -20,13 +20,12 @@
 ## 2. Current Status & Next Tasks
 > **ALWAYS update this section AND `docs/DEVLOG.md` before finishing any coding session or merging a PR.**
 
-- **Current Version**: `0.1.0-alpha.1` (Repository Scaffold Complete)
-- **Active Milestone**: **`v0.1.0` — Phase 1: MVP 2D Viewer & Core Navigation**
+- **Current Version**: `0.1.0-alpha.1` (Phase 1 MVP 2D Viewer implemented & verified on Tab S11 on branch `feat/p1-mvp-2d-viewer`)
+- **Active Milestone**: **`v0.1.0` — Phase 1: MVP 2D Viewer & Core Navigation** (ready for PR/merge into `main`)
 - **Immediate Next Steps**:
-  1. Connect to Samsung Tab S11 over ADB and pull `/sdcard/Documents/McpToolkit/MCP Toolkit 總覽.canvas` + inspect `canvas-enhance` collapse metadata schema (record findings in `docs/DECISIONS.md` ADR-006).
-  2. Implement `src/render/Canvas2DRenderer.ts` (HiDPI backing store, viewport culling, CJK text layout cache, rounded cards, group headers, cubic Bezier edges + arrowheads + edge labels).
-  3. Implement `src/input/InputController.ts` (1-finger inertial pan, 2-finger pinch-zoom around midpoint, tap hit-testing for `file` nodes and `[[wikilinks]]`, S-Pen pointer separation).
-  4. Deploy to Tab S11 via `npm run deploy:adb` and record `dumpsys gfxinfo` benchmark in `docs/benchmarks/`.
+  1. Commit & push `feat/p1-mvp-2d-viewer`, verify GitHub Actions CI green, and merge PR into `main` (closing Issues `#1` & `#2`).
+  2. Begin **Milestone `v0.2.0` (Phase 2 — Issue `#3`)**: implement `GraphEngine` for Collapsible Groups (`⊖`/`⊕` with `canvas-enhance` `collapsed`/`collapsedData` schema from ADR-006) and 4-direction Mindmap subtree collapse (`mindmapCollapsed`) with 240ms spring animations.
+  3. Profile & optimize 90th percentile frame time (`13ms` → `< 8.3ms`) on Samsung Tab S11.
 
 ---
 

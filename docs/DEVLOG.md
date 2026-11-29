@@ -5,6 +5,31 @@
 
 ---
 
+## 2026-11-29 — Session 2: Phase 1 MVP 2D Viewer (`feat/p1-mvp-2d-viewer`) & Tab S11 Live Benchmark
+
+### Completed Today
+- Reconnected wirelessly to **Samsung Galaxy Tab S11** via ADB, pulled real vault canvas `/sdcard/Documents/McpToolkit/MCP Toolkit 總覽.canvas` (35 nodes, 15 edges), and inspected `canvas-enhance` v1.0.13 collapse metadata (`collapsed` / `collapsedData` / `mindmapCollapsed`).
+- Recorded **ADR-006** in `docs/DECISIONS.md` for 100% `canvas-enhance` schema compatibility.
+- Implemented Phase 1 core modules (Issues `#1` & `#2`):
+  - `src/core/Viewport.ts`: World↔Screen transforms, cursor-anchored `zoomAt`, `fitToBounds`, and bounding-box viewport culling.
+  - `src/render/ThemePalette.ts`: Live Obsidian CSS variable extraction (handling RGB triplets) with Antigravity Nord fallbacks.
+  - `src/render/TextLayoutCache.ts`: Markdown-lite parser (`#`–`###`, bullets, `**bold**`, `` `code` ``, `[[wikilinks|alias]]`) + CJK/Latin line-wrap cache + wikilink hitboxes (0 `measureText` calls during pan/zoom).
+  - `src/render/Canvas2DRenderer.ts`: HiDPI backing store (`desynchronized: true`, `alpha: false`), dirty-flag RAF loop, viewport culling, groups, cubic Bezier edges + arrowheads + edge labels, 3-tier Zoom LOD (Overview / Compact / Detail), and reserved `IInkLayer` render hook.
+  - `src/input/InputController.ts`: 1-finger inertial pan (120Hz frame-rate independent friction), 2-finger midpoint pinch-zoom, S-Pen hover & palm-rejection routing, tap navigation for `[[wikilinks]]` / `file` / `link` nodes, and double-tap background to fit-to-view.
+  - `src/view/Canvas2DView.ts` + `styles.css`: Wired `ResizeObserver`, `css-change` palette sync, Fit-to-View header action, and bottom-right `+` / `−` / `⊡` HUD.
+- Added unit tests (`tests/viewport.test.ts`, `tests/textLayoutCache.test.ts`): **3 test files, 11/11 tests passing**, `typecheck` 0 errors, `main.js` bundle **`32.8 KB`**.
+- Deployed to Samsung Galaxy Tab S11 via `scripts/deploy-adb.ps1`, verified live auto-open in Overview & Detail LOD modes, and recorded `dumpsys gfxinfo` benchmark (`docs/benchmarks/tab-s11-phase1.md`):
+  - **Total frames rendered**: `1,182`
+  - **Janky frames**: **`0 (0.00%)`**
+  - **50th percentile**: **`6ms`** (down from `10–11ms`, inside 120Hz `8.33ms` budget)
+
+### Next Session Plan (Milestone `v0.2.0` — Phase 2: Canvas Enhance & 120Hz)
+1. Merge `feat/p1-mvp-2d-viewer` PR into `main` (closing Issues `#1` and `#2`) and tag `v0.1.0` if ready.
+2. Implement `GraphEngine` for Collapsible Groups (`⊖` / `⊕`, compatible with `canvas-enhance` `collapsed` + relative `collapsedData`) and 4-direction Mindmap subtree collapse (`mindmapCollapsed`) with 240ms spring animations.
+3. Add optional offscreen bitmap caching / GPU profiling to push 90th percentile frame time below `8.3ms` on Tab S11.
+
+---
+
 ## 2026-11-29 — Session 1: Tablet UX Audit & `obsidian-canvas-2d` Repo Initialization
 
 ### Context & Motivation

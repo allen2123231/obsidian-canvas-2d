@@ -22,3 +22,35 @@
   inset: 0;
   pointer-events: none;
 }
+
+.canvas-2d-hud {
+  position: absolute;
+  right: 16px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.canvas-2d-hud-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--background-modifier-border, #4C566A);
+  background-color: var(--background-secondary, #383D49);
+  color: var(--text-normal, #D4DAE5);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.canvas-2d-hud-btn:active {
+  background-color: var(--interactive-accent, #88C0D0);
+  color: var(--background-primary, #2E3440);
+}
