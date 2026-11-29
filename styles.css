@@ -25,23 +25,23 @@
 
 .canvas-2d-hud {
   position: absolute;
-  right: 16px;
-  bottom: 20px;
+  right: 18px;
+  bottom: 22px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   pointer-events: auto;
 }
 
 .canvas-2d-hud-btn {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   padding: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--background-modifier-border, #4C566A);
   background-color: var(--background-secondary, #383D49);
   color: var(--text-normal, #D4DAE5);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1;
   display: flex;

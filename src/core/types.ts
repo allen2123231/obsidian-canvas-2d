@@ -8,6 +8,14 @@ export type CanvasColor = "1" | "2" | "3" | "4" | "5" | "6" | string;
 export type EdgeSide = "top" | "right" | "bottom" | "left";
 export type EdgeEnd = "none" | "arrow";
 
+export interface CanvasGroupCollapsedData {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+  originalHeight?: number;
+  originalWidth?: number;
+  [key: string]: unknown;
+}
+
 export interface CanvasNodeBase {
   id: string;
   type: string;
@@ -16,6 +24,8 @@ export interface CanvasNodeBase {
   width: number;
   height: number;
   color?: CanvasColor;
+  /** Canvas Enhance mindmap subtree collapse state (ADR-006). */
+  mindmapCollapsed?: boolean | EdgeSide[];
   [key: string]: unknown;
 }
 
@@ -40,6 +50,10 @@ export interface CanvasGroupNode extends CanvasNodeBase {
   label?: string;
   background?: string;
   backgroundStyle?: "cover" | "ratio" | "repeat";
+  /** Canvas Enhance group collapse flag (ADR-006). */
+  collapsed?: boolean;
+  /** Canvas Enhance relative-coordinate child snapshot when collapsed (ADR-006). */
+  collapsedData?: CanvasGroupCollapsedData;
 }
 
 export type CanvasNode =

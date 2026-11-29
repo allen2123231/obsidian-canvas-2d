@@ -1,4 +1,5 @@
-import type { JsonCanvasDocument } from "../core/types";
+import type { GraphVisibilityState } from "../core/GraphEngine";
+import type { EdgeSide, JsonCanvasDocument } from "../core/types";
 import type { Viewport } from "../core/Viewport";
 import type {
   Canvas2DRenderer,
@@ -18,8 +19,11 @@ interface ActivePointer {
 
 export interface InputCallbacks {
   getDocument: () => JsonCanvasDocument;
+  getVisibility: () => GraphVisibilityState;
   getLodOverviewThreshold: () => number;
   isInkDrawingMode: () => boolean;
+  onToggleGroupCollapse: (groupId: string) => void;
+  onToggleMindmapCollapse: (nodeId: string, side: EdgeSide) => void;
   onOpenWikilink: (target: string) => void;
   onOpenFile: (filePath: string, subpath?: string) => void;
   onOpenExternalUrl: (url: string) => void;
@@ -61,6 +65,8 @@ export class InputController {
     selectedNodeId: null,
     hoveredNodeId: null,
     hoveredWikilink: null,
+    hoveredGroupToggleId: null,
+    hoveredMindmapHandle: null,
   };
 
   constructor(
@@ -319,10 +325,14 @@ export class InputController {
   private onPointerLeave = (): void => {
     if (
       this.interaction.hoveredNodeId !== null ||
-      this.interaction.hoveredWikilink !== null
+      this.interaction.hoveredWikilink !== null ||
+      this.interaction.hoveredGroupToggleId !== null ||
+      this.interaction.hoveredMindmapHandle !== null
     ) {
       this.interaction.hoveredNodeId = null;
       this.interaction.hoveredWikilink = null;
+      this.interaction.hoveredGroupToggleId = null;
+      this.interaction.hoveredMindmapHandle = null;
       this.canvas.style.cursor = "default";
       this.renderer.markDirty();
     }
@@ -349,17 +359,24 @@ export class InputController {
       world.x,
       world.y,
       this.callbacks.getDocument(),
+      this.callbacks.getVisibility(),
       this.viewport.scale,
       this.callbacks.getLodOverviewThreshold(),
+      this.interaction,
     );
 
     const nextNodeId =
       hit.type === "wikilink" ||
       hit.type === "file" ||
       hit.type === "link" ||
-      hit.type === "node"
+      hit.type === "node" ||
+      hit.type === "group"
         ? hit.node.id
-        : null;
+        : hit.type === "group-toggle"
+          ? hit.groupId
+          : hit.type === "mindmap-toggle"
+            ? hit.nodeId
+            : null;
 
     const nextLink =
       hit.type === "wikilink"
@@ -373,16 +390,31 @@ export class InputController {
           }
         : null;
 
+    const nextGroupToggleId = hit.type === "group-toggle" ? hit.groupId : null;
+    const nextMindmapHandle =
+      hit.type === "mindmap-toggle"
+        ? { nodeId: hit.nodeId, side: hit.side }
+        : null;
+
     const changed =
       this.interaction.hoveredNodeId !== nextNodeId ||
       this.interaction.hoveredWikilink?.nodeId !== nextLink?.nodeId ||
-      this.interaction.hoveredWikilink?.target !== nextLink?.target;
+      this.interaction.hoveredWikilink?.target !== nextLink?.target ||
+      this.interaction.hoveredGroupToggleId !== nextGroupToggleId ||
+      this.interaction.hoveredMindmapHandle?.nodeId !== nextMindmapHandle?.nodeId ||
+      this.interaction.hoveredMindmapHandle?.side !== nextMindmapHandle?.side;
 
     if (changed) {
       this.interaction.hoveredNodeId = nextNodeId;
       this.interaction.hoveredWikilink = nextLink;
+      this.interaction.hoveredGroupToggleId = nextGroupToggleId;
+      this.interaction.hoveredMindmapHandle = nextMindmapHandle;
       this.canvas.style.cursor =
-        hit.type === "wikilink" || hit.type === "file" || hit.type === "link"
+        hit.type === "wikilink" ||
+        hit.type === "file" ||
+        hit.type === "link" ||
+        hit.type === "group-toggle" ||
+        hit.type === "mindmap-toggle"
           ? "pointer"
           : "default";
       this.renderer.markDirty();
@@ -395,9 +427,23 @@ export class InputController {
       world.x,
       world.y,
       this.callbacks.getDocument(),
+      this.callbacks.getVisibility(),
       this.viewport.scale,
       this.callbacks.getLodOverviewThreshold(),
+      this.interaction,
     );
+
+    if (hit.type === "group-toggle") {
+      this.interaction.selectedNodeId = null;
+      this.callbacks.onToggleGroupCollapse(hit.groupId);
+      return;
+    }
+
+    if (hit.type === "mindmap-toggle") {
+      this.interaction.selectedNodeId = null;
+      this.callbacks.onToggleMindmapCollapse(hit.nodeId, hit.side);
+      return;
+    }
 
     if (hit.type === "wikilink") {
       this.interaction.selectedNodeId = hit.node.id;

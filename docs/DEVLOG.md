@@ -5,6 +5,31 @@
 
 ---
 
+## 2026-11-29 — Session 3: Phase 1 Merged (`#5`) & Phase 2 Canvas Enhance Collapse (`feat/p2-canvas-enhance-collapse`)
+
+### Completed Today
+- Merged PR `#5` (`feat/p1-mvp-2d-viewer`) into `main` with GitHub Actions CI green (closing Issues `#1` and `#2`).
+- Improved `src/main.ts` with per-leaf `nativePreferredLeaves` / `seenLeaves` tracking so users can keep a Native Canvas tab and a 2D Engine tab open side-by-side without the Native tab being bounced back.
+- Implemented **Phase 2 (`v0.2.0` — Issue `#3`)** on branch `feat/p2-canvas-enhance-collapse`:
+  - `src/core/GraphEngine.ts`:
+    - Collapsible Groups (`⊖` / `⊕`) using exact `canvas-enhance` v1.0.13 schema (`collapsed: true` + `collapsedData` with relative coordinates, ADR-006), plus external edge routing to collapsed group anchors.
+    - Cycle-safe 4-direction Mindmap subtree collapse (`mindmapCollapsed: EdgeSide[]`) with descendant count badges (`+N`).
+  - `src/render/AnimationEngine.ts`: 240ms quintic ease-out 120fps animations for group height transitions and card fade-in on expand (0% idle CPU).
+  - Wired collapse toggles & S-Pen hover states across `Canvas2DRenderer.ts`, `InputController.ts`, and `Canvas2DView.ts` with debounced lossless `.canvas` persistence (`requestSave()`).
+- Refined visual design to **V1. 冰藍微光 (Nord Frost — Apple × Antigravity)** and fixed group collapse discoverability/hit-testing:
+  - Authored `docs/DESIGN.md` and generated a matching 11-inch tablet reference screen in Google Stitch (`projects/716278935427476617`, saved to `.stitch/designs/mcp-toolkit-tablet.png`).
+  - Contextual-reveal UX: 0 collapse buttons during idle reading; pure-icon non-white circular V1 Nord Frost buttons (`⌃` immediately beside group title, `−` at mindmap anchors) appear only on select or S-Pen hover; collapsed groups render as V1 Nord Frost **iOS Notification Stack**.
+  - Synced `groupToggleRects` / `groupHeaderRects` directly from rendered coordinates in `Canvas2DRenderer.ts` so wide groups (`2760px` timeline) collapse/expand reliably on tablet touch.
+  - Unified all cards (`text`, `file`, `link`) across Overview / Compact / Detail LOD (`r = 14`, Frost vertical gradient, `1px` top specular sheen, subtle cyan `[[wikilink]]` pills, full-pill edge labels).
+- Added unit tests (`tests/graphEngine.test.ts`): **4 test files, 13/13 tests passing**, `typecheck` 0 errors, `main.js` bundle `45.4 KB`.
+- Deployed to Samsung Tab S11 and verified live V1 Nord Frost rendering + group collapse/expand.
+
+### Next Session Plan (Milestone `v0.3.0` — Phase 3: Issue `#4`)
+1. Minor visual polish: skip drawing the extra Overview status dot when a card title already starts with a color-circle emoji (`🟢`/`🔵`/`🟣`/`🟡`/`⚪`/`🎯`).
+2. Cut branch `feat/p3-editing-spen` and implement card/group drag & resize, double-tap on-demand DOM text editor, bottom creation dock, drag-to-connect edges, Undo/Redo stack, and S-Pen precision editing polish.
+
+---
+
 ## 2026-11-29 — Session 2: Phase 1 MVP 2D Viewer (`feat/p1-mvp-2d-viewer`) & Tab S11 Live Benchmark
 
 ### Completed Today
