@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-11-30 — Session 12: Finalized V2 Tablet Interaction Spec in Figma
+
+- Conducted a tablet UI/UX critique comparing live Lark Board captures (`192.168.1.23:33833`) against Canvas 2D Pro and finalized the V2 interaction blueprint in Figma (`D56U3yJYnL8b54BsvQXc12`, Pages 2 & 4):
+  - **3D Tactile `r = 16` Floating Toolbars**: Upgraded `FollowCardToolbar` (`25:32`), `BottomCreationDock` (`13:6`), `ShapePickerPopover` (`25:60`), and added `EdgeSelectedToolbar` (`40:10`) with top inner bevel highlight, dual ambient shadows, frameless idle icons, and `44×44px` frosted ice-cyan active tiles (`r = 11`).
+  - **Above-Card Single Focus & Persistent Undo/Redo**: `FollowCardToolbar` (`[Shape ▢⌄] | [Edit] [Color] [Duplicate] | [Coral Delete] [More]`) floats ABOVE the selected card (`120ms` fade-in) to avoid palm occlusion and downward branches; `BottomCreationDock` (4 buttons: Text/File/Group/Marquee) auto-fades on selection while `Undo / Redo` stays persistently in the top view header.
+  - **Lark-Style 4-Way Quick-Branch Dots + 4-Corner Resize**: Demoted Mindmap `−` into `⋯` so card edges cleanly host 4-way blue quick-branch/connect dots (tap to spawn same-size connected card, drag to connect; auto-hidden when projected width `< 140px`).
+  - **Lossless 6-Shape Switching (`styleAttributes.shape`)**: Added `CardShape` (`25:31`: Default, Pill, Diamond, Parallelogram, Database, Circle); File/Link stay rectangular; non-rectangles render centered compact text and open standard rectangular editor with Auto-Pan above Android soft keyboard.
+  - **Edge Selection & 4-Way Group Push-Aside**: Added `EdgeSelectedToolbar` + draggable reconnect endpoints; upgraded Band 02 with `4-WAY PUSH` (group expansion pushes overlapping neighbors along priority Down > Right > Up/Left with `24px` gap and remembers `(-Δx, -Δy)` pull-back on collapse unless manually moved).
+  - **Guardrails**: Optimistic delete with 4s Undo toast; S-Pen side-button split by target (blank drag = marquee, selected card = 0ms radial wheel).
+- Pushing finalized spec docs to `feat/p3-editing-spen` before beginning V2 implementation.
+
+---
+
 ## 2026-11-30 — Session 11: Figma 1:1 Design System, Tab S11 Runtime Screens & Interaction Matrix
 
 - Created an editable Figma Design file **[Canvas 2D Pro — V1 Nord Frost (Tablet)](https://www.figma.com/design/D56U3yJYnL8b54BsvQXc12)** (`fileKey: D56U3yJYnL8b54BsvQXc12`, plan: `team::1278922493345961026`) via Figma MCP (`figma-create-new-file`, `figma-use`, `figma-generate-library`, `figma-generate-design`).
