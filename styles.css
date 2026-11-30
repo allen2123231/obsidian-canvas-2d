@@ -1,13 +1,34 @@
-/* Canvas 2D Pro Plugin Styles */
+/* Canvas 2D Pro Plugin Styles — V2 Nord Frost (r=16 3D Tactile Surface) */
+/* Prevent Obsidian Mobile from squashing the canvas via double keyboard padding-bottom */
+.workspace-leaf-content[data-type="canvas-2d-view"] .view-content {
+  position: relative !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
 .canvas-2d-container {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
   overflow: hidden;
   background-color: var(--canvas-background, #2E3440);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Pin canvas container to exact net visible viewport (below Obsidian header, above soft keyboard) during inline editing */
+.canvas-2d-container.is-editing-pinned {
+  position: fixed !important;
+  inset: auto 0 auto 0 !important;
+  top: var(--canvas-2d-edit-top, 0px) !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  width: 100vw !important;
+  height: var(--canvas-2d-edit-height, 100%) !important;
+  z-index: 45 !important;
 }
 
 .canvas-2d-surface {
@@ -55,41 +76,330 @@
   color: var(--background-primary, #2E3440);
 }
 
+/* V2 r=16 3D Tactile Floating Toolbar Surface (shared by Dock, Follow-Card, Edge Bar, Shape Popover) */
+.canvas-2d-creation-dock,
+.canvas-2d-selection-toolbar,
+.canvas-2d-edge-toolbar,
+.canvas-2d-shape-popover,
+.canvas-2d-undo-toast {
+  border-radius: 16px;
+  background: linear-gradient(180deg, #3D4452 0%, #313744 100%);
+  border: 1px solid rgba(212, 218, 229, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 3px 8px rgba(0, 0, 0, 0.36),
+    0 10px 24px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+}
+
 .canvas-2d-creation-dock {
   position: absolute;
   bottom: max(22px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  align-items: center;
   gap: 4px;
-  padding: 6px;
-  border-radius: 18px;
-  background: linear-gradient(var(--background-secondary, #384354), var(--canvas-background, #2E3542));
-  border: 1px solid var(--background-modifier-border, rgba(212, 218, 229, .12));
-  border-top-color: var(--color-accent, #88C0D0);
-  pointer-events: auto;
+  padding: 6px 8px;
   max-width: calc(100% - 100px);
   overflow-x: auto;
+  transition: opacity 120ms ease, transform 120ms ease;
 }
 
-.canvas-2d-creation-dock .canvas-2d-hud-btn { flex: 0 0 48px; }
-.canvas-2d-selection-toolbar {
+/* Single-focus mode: auto-fade bottom creation dock when a card or edge is selected */
+.canvas-2d-creation-dock.is-faded {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(8px);
+}
+
+.canvas-2d-selection-toolbar,
+.canvas-2d-edge-toolbar {
   position: absolute;
-  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 72px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  z-index: 4;
+  animation: canvas2dFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes canvas2dFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.canvas-2d-selection-toolbar[hidden],
+.canvas-2d-edge-toolbar[hidden],
+.canvas-2d-shape-popover[hidden],
+.canvas-2d-undo-toast[hidden] {
+  display: none;
+}
+
+/* Frameless idle icon buttons inside 3D tactile bars; !important overrides Obsidian mobile theme button styles */
+.canvas-2d-container .canvas-2d-bar-btn {
+  flex: 0 0 44px;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 11px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-normal, #D4DAE5) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.canvas-2d-container .canvas-2d-bar-btn svg {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px;
+  min-height: 20px;
+  flex-shrink: 0;
+  stroke-width: 1.9;
+}
+
+.canvas-2d-container .canvas-2d-bar-btn:hover,
+.canvas-2d-container .canvas-2d-bar-btn.is-active {
+  background: linear-gradient(180deg, rgba(73, 90, 107, 0.92), rgba(59, 73, 88, 0.92)) !important;
+  border-color: rgba(136, 192, 208, 0.55) !important;
+  color: var(--color-accent, #88C0D0) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+.canvas-2d-container .canvas-2d-bar-btn.is-danger {
+  color: #BF616A !important;
+}
+
+.canvas-2d-container .canvas-2d-bar-btn.is-danger:hover {
+  background: rgba(191, 97, 106, 0.18) !important;
+  border-color: rgba(191, 97, 106, 0.55) !important;
+  color: #E07A84 !important;
+}
+
+.canvas-2d-container .canvas-2d-bar-btn[hidden] {
+  display: none;
+}
+
+.canvas-2d-bar-divider {
+  width: 1px;
+  height: 22px;
+  background: rgba(212, 218, 229, 0.14);
+  margin: 0 2px;
+}
+
+.canvas-2d-shape-popover {
+  position: absolute;
+  z-index: 5;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, 60px);
+  gap: 6px;
+}
+
+.canvas-2d-shape-option {
+  width: 60px;
+  height: 50px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(46, 52, 64, 0.55);
+  color: var(--text-muted, #9AA5B8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.canvas-2d-shape-option.is-active,
+.canvas-2d-shape-option:hover {
+  background: rgba(136, 192, 208, 0.16);
+  border-color: rgba(136, 192, 208, 0.7);
+  color: var(--color-accent, #88C0D0);
+}
+
+.canvas-2d-undo-toast {
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 4px;
-  padding: 6px;
-  border-radius: 18px;
-  pointer-events: auto;
-  background: var(--background-secondary, #383D49);
-  border: 1px solid var(--background-modifier-border, #4C566A);
-  border-top-color: var(--color-accent, #88C0D0);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 18px;
+  font-size: 13px;
+  color: var(--text-normal, #ECEFF4);
+  z-index: 6;
 }
-.canvas-2d-selection-toolbar[hidden] { display: none; }
-.canvas-2d-hud-btn:disabled { opacity: .35; cursor: default; }
-.canvas-2d-hud-btn:focus-visible { outline: 2px solid var(--color-accent, #88C0D0); }
+
+.canvas-2d-undo-toast-btn {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(136, 192, 208, 0.6);
+  background: rgba(136, 192, 208, 0.18);
+  color: var(--color-accent, #88C0D0);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.canvas-2d-hud-btn:disabled,
+.canvas-2d-bar-btn:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.canvas-2d-hud-btn:focus-visible,
+.canvas-2d-bar-btn:focus-visible {
+  outline: 2px solid var(--color-accent, #88C0D0);
+}
+
+/* V2 Stable Tablet Text Editor (zero CSS transform:scale so Android WebView soft keyboard never breaks canvas layout) */
+.canvas-2d-editor-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 28, 36, 0.42);
+  pointer-events: auto;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 18px 16px 0;
+}
+
+.canvas-2d-editor-sheet {
+  width: min(560px, 100%);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #3A4150 0%, #2F3542 100%);
+  border: 1.5px solid rgba(136, 192, 208, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 32px rgba(0, 0, 0, 0.52);
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.canvas-2d-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.canvas-2d-editor-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-accent, #88C0D0);
+  letter-spacing: 0.02em;
+}
+
+.canvas-2d-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvas-2d-editor-cancel-btn,
+.canvas-2d-editor-done-btn {
+  padding: 6px 14px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.canvas-2d-editor-cancel-btn {
+  border: 1px solid rgba(212, 218, 229, 0.18) !important;
+  background: rgba(46, 52, 64, 0.7) !important;
+  color: var(--text-muted, #9AA5B8) !important;
+}
+
+.canvas-2d-editor-done-btn {
+  border: 1px solid rgba(136, 192, 208, 0.8) !important;
+  background: rgba(136, 192, 208, 0.2) !important;
+  color: var(--color-accent, #88C0D0) !important;
+}
+
+/* Lark-style True Inline Node Text Editor (fixed to viewport, zero transform:scale so Android WebView never breaks layout) */
+.canvas-2d-inline-editor {
+  position: fixed !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  pointer-events: auto;
+  touch-action: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  resize: none !important;
+  border-radius: 14px !important;
+  border: 2px solid var(--color-accent, #88C0D0) !important;
+  background: #323846 !important;
+  color: var(--text-normal, #ECEFF4) !important;
+  font-family: var(--font-text, "Geist", "Noto Sans TC", sans-serif) !important;
+  outline: none !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45) !important;
+  z-index: 60 !important;
+  overflow-y: auto;
+  animation: canvas2dInlineFadeIn 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 140ms ease;
+}
+
+.canvas-2d-inline-editor.is-group-label {
+  border-radius: 12px !important;
+  font-weight: 600 !important;
+  overflow: hidden !important;
+}
+
+.canvas-2d-inline-done {
+  position: fixed !important;
+  z-index: 61 !important;
+  pointer-events: auto;
+  padding: 6px 14px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(136, 192, 208, 0.85) !important;
+  background: linear-gradient(180deg, #3D4452 0%, #313744 100%) !important;
+  color: var(--color-accent, #88C0D0) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+  animation: canvas2dInlineFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.canvas-2d-inline-editor.is-exiting,
+.canvas-2d-inline-done.is-exiting {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.canvas-2d-inline-done.is-exiting {
+  transform: translateY(-3px);
+}
+
+@keyframes canvas2dInlineFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 .canvas-2d-text-editor {
   position: absolute;
@@ -102,11 +412,47 @@
   resize: none;
   border-radius: 14px;
   padding: 18px;
-  border: 1px solid var(--color-accent, #88C0D0);
+  border: 1.5px solid var(--color-accent, #88C0D0);
   background: var(--background-secondary, #323846);
-  color: var(--text-normal, #D4DAE5);
+  color: var(--text-normal, #ECEFF4);
   font-family: var(--font-text, "Geist", "Noto Sans TC", sans-serif);
   font-size: 14px;
   line-height: 21px;
-  z-index: 2;
+  z-index: 3;
+}
+
+/* Native Obsidian Modal styling for tablet Markdown card editor */
+.canvas-2d-text-modal {
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, #3A4150 0%, #2F3542 100%) !important;
+  border: 1.5px solid rgba(136, 192, 208, 0.65) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55) !important;
+}
+
+.canvas-2d-modal-textarea {
+  width: 100%;
+  min-height: 160px;
+  max-height: 36vh;
+  box-sizing: border-box;
+  resize: vertical;
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(212, 218, 229, 0.16);
+  background: #262B35;
+  color: var(--text-normal, #ECEFF4);
+  font-family: var(--font-text, "Geist", "Noto Sans TC", sans-serif);
+  font-size: 15px;
+  line-height: 22px;
+  outline: none;
+  margin-bottom: 12px;
+}
+
+.canvas-2d-modal-textarea:focus {
+  border-color: rgba(136, 192, 208, 0.8);
+}
+
+.canvas-2d-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }

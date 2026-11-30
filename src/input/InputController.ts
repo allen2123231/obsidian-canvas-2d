@@ -1,5 +1,5 @@
 import type { GraphVisibilityState } from "../core/GraphEngine";
-import type { EdgeSide, JsonCanvasDocument } from "../core/types";
+import type { EdgeSide, JsonCanvasDocument, ResizeCorner } from "../core/types";
 import type { Viewport } from "../core/Viewport";
 import type {
   Canvas2DRenderer,
@@ -31,10 +31,12 @@ export interface InputCallbacks {
   onFitToView: () => void;
   onBeforeGesture: () => void;
   onBeginEdit: (id: string, mode: "move" | "resize") => void;
-  onEditDelta: (id: string, mode: "move" | "resize", dx: number, dy: number, bypassSnap?: boolean) => void;
+  onEditDelta: (id: string, mode: "move" | "resize", dx: number, dy: number, bypassSnap?: boolean, corner?: ResizeCorner) => void;
   onEndEdit: (cancel: boolean) => void;
   onEditText: (id: string) => void;
-  onConnect: (fromId: string, toId: string) => void;
+  onConnect: (fromId: string, toId: string, fromSide?: EdgeSide) => void;
+  onQuickBranch?: (fromId: string, side: EdgeSide, targetCenter?: { x: number; y: number }) => void;
+  onReconnectEdge?: (edgeId: string, end: "from" | "to", targetNodeId: string) => void;
   onPenContext: (id: string | null, x: number, y: number) => void;
 }
 
@@ -69,10 +71,18 @@ export class InputController {
   // Double-tap tracking
   private lastBgTapTime = -Infinity;
   private lastNodeTap: { id: string; time: number } | null = null;
-  private gesture: { id: string; mode: "move" | "resize" | "connect"; begun: boolean } | null = null;
+  private gesture: {
+    id: string;
+    mode: "move" | "resize" | "connect" | "reconnect";
+    begun: boolean;
+    corner?: ResizeCorner;
+    side?: EdgeSide;
+    edgeEnd?: "from" | "to";
+  } | null = null;
 
   public interaction: RenderInteractionState = {
     selectedNodeId: null,
+    selectedEdgeId: null,
     hoveredNodeId: null,
     hoveredWikilink: null,
     hoveredGroupToggleId: null,
@@ -246,7 +256,11 @@ export class InputController {
         Math.hypot(h.x - world.x, h.y - world.y) <= 22 / this.viewport.scale);
       const hit = this.hitAt(pt.x, pt.y);
       if (selected && handle) {
-        this.gesture = { id: selected.id, mode: handle.kind, begun: false };
+        this.gesture = handle.kind === "resize"
+          ? { id: selected.id, mode: "resize", corner: handle.corner, begun: false }
+          : { id: selected.id, mode: "connect", side: handle.side, begun: false };
+      } else if (hit.type === "edge-endpoint") {
+        this.gesture = { id: hit.edge.id, mode: "reconnect", edgeEnd: hit.end, begun: false };
       } else if ("node" in hit) {
         this.gesture = { id: hit.node.id, mode: "move", begun: false };
       } else this.gesture = null;
@@ -302,17 +316,30 @@ export class InputController {
           const first = !gesture.begun;
           if (first) {
             gesture.begun = true;
-            this.interaction.selectedNodeId = gesture.id;
+            if (gesture.mode !== "reconnect") {
+              this.interaction.selectedNodeId = gesture.id;
+              this.interaction.selectedEdgeId = null;
+            }
             this.lastNodeTap = null;
-            if (gesture.mode !== "connect") this.callbacks.onBeginEdit(gesture.id, gesture.mode);
+            if (gesture.mode === "move" || gesture.mode === "resize") {
+              this.callbacks.onBeginEdit(gesture.id, gesture.mode);
+            }
           }
           if (gesture.mode === "connect") {
             const world = this.viewport.screenToWorld(pt.x, pt.y);
-            this.interaction.connectionPreview = { fromId: gesture.id, ...world };
+            this.interaction.connectionPreview = { fromId: gesture.id, fromSide: gesture.side, ...world };
+          } else if (gesture.mode === "reconnect") {
+            const world = this.viewport.screenToWorld(pt.x, pt.y);
+            const edge = this.callbacks.getDocument().edges.find(e => e.id === gesture.id);
+            if (edge) {
+              const anchorNodeId = gesture.edgeEnd === "from" ? edge.toNode : edge.fromNode;
+              const anchorSide = gesture.edgeEnd === "from" ? edge.toSide : edge.fromSide;
+              this.interaction.connectionPreview = { fromId: anchorNodeId, fromSide: anchorSide, ...world };
+            }
           } else {
             this.callbacks.onEditDelta(gesture.id, gesture.mode,
               (first ? pt.x - active.startX : dx) / this.viewport.scale,
-              (first ? pt.y - active.startY : dy) / this.viewport.scale, ev.altKey);
+              (first ? pt.y - active.startY : dy) / this.viewport.scale, ev.altKey, gesture.corner);
           }
           this.stopInertia();
           this.renderer.markDirty();
@@ -370,15 +397,25 @@ export class InputController {
 
     if (this.gesture?.begun) {
       const gesture = this.gesture;
-      if (gesture.mode === "connect") {
+      if (gesture.mode === "connect" || gesture.mode === "reconnect") {
         const world = this.viewport.screenToWorld(pt.x, pt.y);
         const nodes = this.callbacks.getDocument().nodes;
-        // Drop on geometry, independently of link/collapse controls inside the target.
+        const excludeId = gesture.mode === "connect" ? gesture.id : "";
         const target = [...nodes].reverse().filter(n => n.type !== "group")
           .concat([...nodes].reverse().filter(n => n.type === "group"))
-          .find(n => n.id !== gesture.id && !this.callbacks.getVisibility().hiddenNodeIds.has(n.id) &&
+          .find(n => n.id !== excludeId && !this.callbacks.getVisibility().hiddenNodeIds.has(n.id) &&
             world.x >= n.x && world.x <= n.x + n.width && world.y >= n.y && world.y <= n.y + n.height);
-        if (ev.type === "pointerup" && target) this.callbacks.onConnect(gesture.id, target.id);
+        if (ev.type === "pointerup") {
+          if (gesture.mode === "connect") {
+            if (target) {
+              this.callbacks.onConnect(gesture.id, target.id, gesture.side);
+            } else if (gesture.side) {
+              this.callbacks.onQuickBranch?.(gesture.id, gesture.side, world);
+            }
+          } else if (gesture.mode === "reconnect" && target && gesture.edgeEnd) {
+            this.callbacks.onReconnectEdge?.(gesture.id, gesture.edgeEnd, target.id);
+          }
+        }
       } else this.callbacks.onEndEdit(ev.type !== "pointerup");
       this.gesture = null;
       this.interaction.connectionPreview = null;
@@ -387,10 +424,19 @@ export class InputController {
       this.renderer.markDirty();
       return;
     }
-    const wasHandle = this.gesture?.mode === "resize" || this.gesture?.mode === "connect";
+    const tapConnect =
+      this.gesture?.mode === "connect" && this.gesture.side
+        ? { id: this.gesture.id, side: this.gesture.side }
+        : null;
+    const wasHandle = this.gesture?.mode === "resize" || this.gesture?.mode === "connect" || this.gesture?.mode === "reconnect";
     this.gesture = null;
     if (ev.type !== "pointerup") {
       this.stopInertia();
+      return;
+    }
+    if (tapConnect && !this.didPinch && totalDist < TAP_MAX_DIST_PX && elapsed <= TAP_MAX_DURATION_MS) {
+      this.stopInertia();
+      this.callbacks.onQuickBranch?.(tapConnect.id, tapConnect.side);
       return;
     }
     if (wasHandle) return;
@@ -605,6 +651,14 @@ export class InputController {
 
     if (hit.type === "node" || hit.type === "group") {
       this.interaction.selectedNodeId = hit.node.id;
+      this.interaction.selectedEdgeId = null;
+      this.renderer.markDirty();
+      return;
+    }
+
+    if (hit.type === "edge") {
+      this.interaction.selectedNodeId = null;
+      this.interaction.selectedEdgeId = hit.edge.id;
       this.renderer.markDirty();
       return;
     }
@@ -612,6 +666,7 @@ export class InputController {
     // Background tap: clear selection; double-tap fits entire canvas to view
     const now = performance.now();
     this.interaction.selectedNodeId = null;
+    this.interaction.selectedEdgeId = null;
     if (now - this.lastBgTapTime <= DOUBLE_TAP_WINDOW_MS) {
       this.lastBgTapTime = -Infinity;
       this.callbacks.onFitToView();

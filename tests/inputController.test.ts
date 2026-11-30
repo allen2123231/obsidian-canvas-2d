@@ -114,12 +114,12 @@ describe("editing pointer routing", () => {
     expect(doc.nodes[0]).toMatchObject({ width: 200, height: 100 });
   });
 
-  it("connects from the plus handle to another card, ignoring self-drops", () => {
+  it("connects from the bottom quick-branch dot to another card, ignoring self-drops", () => {
     const { input, event, doc, session } = harness();
     input.interaction.selectedNodeId = "a";
-    event("pointerdown", 120, 168);
+    event("pointerdown", 120, 140);
     event("pointermove", 450, 70);
-    expect(input.interaction.connectionPreview).toMatchObject({ fromId: "a", x: 450 });
+    expect(input.interaction.connectionPreview).toMatchObject({ fromId: "a", fromSide: "bottom", x: 450 });
     event("pointerup", 450, 70);
     expect(doc.edges).toHaveLength(1);
     expect(doc.edges[0]).toMatchObject({ fromNode: "a", toNode: "b" });

@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- V2 tablet interaction implementation: 6 lossless card shapes (`styleAttributes.shape`) with 2×3 picker popover, 4-corner resize, 4-way Lark quick-branch/connect dots, edge selection toolbar with draggable endpoint reconnect, 4-way group expand push-aside with memory pull-back, `r = 16` 3D above-card floating toolbars, persistent header Undo/Redo, and 4s Undo delete toast (`60` total unit tests passing).
+- Lark-style true inline editing for both text cards and group labels on Android tablets, escaping Obsidian Mobile soft-keyboard canvas compression with distance-aware `easeOutQuint` dolly-in centering and 3-step graceful exit.
+- Basic-interaction UI/UX audit (`UX-001`) recorded in `docs/FOLLOW_UP.md`.
 - Drag edge/center alignment with zoom-independent 6px snapping, transient accent guides, persistent Settings/context-menu toggle, and Alt bypass.
 - Selection-only card actions: text editing, native group/file/link property dialogs, Canvas 1–6 colors, and reversible card/edge or group-frame removal preserving contained cards.
 - Alignment/property/deletion/pointer regression coverage (55 total tests); deferred rendering performance follow-up and device acceptance in `docs/FOLLOW_UP.md`.

@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-11-30 — Session 13: V2 Tablet Implementation, Lark Inline Editing, Cinematic Camera Transitions & UX Audit
+
+- Implemented the finalized V2 tablet interaction spec across core, renderer, input, and view layers (`60/60` unit tests passing, 10 test files, typecheck & production build green):
+  - **4-Way Group Push-Aside & Memory Pull-Back (`src/core/GraphEngine.ts`, `src/core/types.ts`)**: Group expansion pushes overlapping neighbors (Down > Right > Up/Left, `24px` gap) using `ownedMemberIds` to prevent misclassifying overlapped neighbor groups; collapsing pulls back unmodified neighbors via `x-canvas-2d.groupPushMemory`.
+  - **6 Lossless Shapes, 4-Corner Resize, 4-Way Lark Quick-Branch & Edge Selection (`src/core/EditingSession.ts`, `src/input/editingHandles.ts`, `src/render/Canvas2DRenderer.ts`, `src/input/InputController.ts`)**: Added `styleAttributes.shape` rendering/switching (2×3 `ShapePickerPopover`), 4-corner resize handles, 4-way blue quick-branch/connect dots (auto-hidden below `140px` projected width), selected edge highlighting with draggable reconnect endpoints, and `EdgeSelectedToolbar`.
+  - **V2 `r = 16` 3D Floating Toolbars (`src/view/Canvas2DView.ts`, `styles.css`)**: Above-card 6-button bar, auto-fading bottom creation dock, persistent top-header `Undo / Redo`, and 4s Undo delete toast.
+  - **Lark-Style True Inline Editing for Text Cards & Groups on Android**: Solved Obsidian Mobile's double-keyboard-inset canvas squash by temporarily reparenting `.canvas-2d-container` onto `document.body` (`.is-editing-pinned` via CSS custom properties `--canvas-2d-edit-top` / `--canvas-2d-edit-height`) strictly below `.view-header` and above the soft keyboard. Verified on Tab S11 via ADB screenshots (`192.168.1.23:33507` & `:33045`).
+  - **Cinematic `easeOutQuint` Enter/Exit Camera Transitions (Option B)**: Added `animateCameraToAnchor` with distance-aware duration (`280–480ms`), keyboard-height prediction/memory (`lastKeyboardHeight`) to eliminate post-keyboard jump, unified scale+pan dolly-in, and 3-step exit (140ms fade-out, 360ms full-screen recenter at current zoom, 150ms delayed toolbar reveal).
+- Added **Band 08 (`45:190`)** in Figma (`D56U3yJYnL8b54BsvQXc12`, Page 4) comparing 5 tablet color-picker designs for user selection.
+- Completed a basic-interaction UI/UX audit (**UX-001** in `docs/FOLLOW_UP.md`) documenting 8 workflow conflicts/improvements (4 high priority, 3 medium priority, 1 user preference) prior to starting the high-priority UX refinement pass.
+
+---
+
 ## 2026-11-30 — Session 12: Finalized V2 Tablet Interaction Spec in Figma
 
 - Conducted a tablet UI/UX critique comparing live Lark Board captures (`192.168.1.23:33833`) against Canvas 2D Pro and finalized the V2 interaction blueprint in Figma (`D56U3yJYnL8b54BsvQXc12`, Pages 2 & 4):

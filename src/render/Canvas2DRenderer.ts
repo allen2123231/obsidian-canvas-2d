@@ -21,7 +21,8 @@ import {
   type WorldRect,
 } from "../core/Viewport";
 import type { AnimationEngine } from "./AnimationEngine";
-import { editingHandles } from "../input/editingHandles";
+import { editingHandles, getNodeShape } from "../input/editingHandles";
+import type { CardShapeType } from "../core/types";
 import type { AlignmentGuide } from "../core/AlignmentEngine";
 import type { IInkLayer } from "./InkLayer";
 import { TextLayoutCache, type WikilinkHitBox } from "./TextLayoutCache";
@@ -47,16 +48,20 @@ export type HitTarget =
   | { type: "link"; node: CanvasLinkNode; url: string }
   | { type: "node"; node: CanvasNode }
   | { type: "group"; node: CanvasGroupNode }
+  | { type: "edge-endpoint"; edge: CanvasEdge; end: "from" | "to" }
+  | { type: "edge"; edge: CanvasEdge; mid: WorldPoint }
   | { type: "background" };
 
 export interface RenderInteractionState {
   selectedNodeId: string | null;
+  selectedEdgeId?: string | null;
   hoveredNodeId: string | null;
   hoveredWikilink: { nodeId: string; target: string; x: number; y: number; width: number; height: number } | null;
   hoveredGroupToggleId: string | null;
   hoveredMindmapHandle: { nodeId: string; side: EdgeSide } | null;
-  connectionPreview?: { fromId: string; x: number; y: number } | null;
+  connectionPreview?: { fromId: string; fromSide?: EdgeSide; x: number; y: number } | null;
   alignmentGuides?: AlignmentGuide[];
+  marqueeRect?: WorldRect | null;
 }
 
 export interface FrameStats {
@@ -292,7 +297,7 @@ export class Canvas2DRenderer {
       if (!rectsIntersect(visibleRect, edgeBounds)) continue;
 
       visibleEdges++;
-      this.drawEdge(ctx, edge, fromNode, toNode, viewport.scale);
+      this.drawEdge(ctx, edge, fromNode, toNode, viewport.scale, interaction.selectedEdgeId === edge.id);
     }
 
     // Layer 4: Cards (3-tier Zoom LOD + smooth expand fade-in)
@@ -326,19 +331,12 @@ export class Canvas2DRenderer {
       }
     }
 
-    // Layer 5: Mindmap 4-direction collapse handles
-    // Collapsed `+N` badges always render; expanded `−` handles only appear when
-    // the parent node is selected or hovered (S-Pen / mouse) for a clutter-free canvas.
+    // Layer 5: Mindmap collapsed `+N` count orbs only (V2 spec: expanded `−` moved into `⋯` menu so card edges stay clean for Lark 4-way dots)
     for (const handle of visibility.mindmapHandles) {
+      if (!handle.collapsed) continue;
       const isHovered =
         interaction.hoveredMindmapHandle?.nodeId === handle.nodeId &&
         interaction.hoveredMindmapHandle?.side === handle.side;
-      const isRevealed =
-        handle.collapsed ||
-        interaction.selectedNodeId === handle.nodeId ||
-        interaction.hoveredNodeId === handle.nodeId ||
-        isHovered;
-      if (!isRevealed) continue;
 
       if (
         handle.x < visibleRect.x ||
@@ -366,37 +364,63 @@ export class Canvas2DRenderer {
     }
     const selected = nodeById.get(interaction.selectedNodeId ?? "");
     if (selected && !visibility.hiddenNodeIds.has(selected.id)) {
+      const unit = 1 / Math.max(0.05, viewport.scale);
+      ctx.save();
       ctx.strokeStyle = this.palette.accent;
-      ctx.lineWidth = 1.5 / viewport.scale;
+      ctx.lineWidth = 1.6 * unit;
       ctx.strokeRect(selected.x, selected.y, selected.width, selected.height);
       for (const handle of editingHandles(selected, viewport.scale)) {
-        const radius = 10 / viewport.scale;
-        ctx.beginPath();
-        ctx.arc(handle.x, handle.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = "#2E3847";
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(handle.x - radius / 2, handle.y);
-        ctx.lineTo(handle.x + radius / 2, handle.y);
-        if (handle.kind === "connect") {
-          ctx.moveTo(handle.x, handle.y - radius / 2);
-          ctx.lineTo(handle.x, handle.y + radius / 2);
+        if (handle.kind === "resize") {
+          // V2 Lark-style 4-corner white square handle with Ice Cyan rim
+          const sz = 9 * unit;
+          drawRoundedRectPath(ctx, handle.x - sz / 2, handle.y - sz / 2, sz, sz, 2 * unit);
+          ctx.fillStyle = "#ECEFF4";
+          ctx.fill();
+          ctx.lineWidth = 1.5 * unit;
+          ctx.strokeStyle = this.palette.accent;
+          ctx.stroke();
+        } else {
+          // V2 Lark-style 4-way quick-branch/connect Ice Cyan dot
+          const r = 5.5 * unit;
+          ctx.beginPath();
+          ctx.arc(handle.x, handle.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = this.palette.accent;
+          ctx.fill();
         }
-        ctx.stroke();
       }
+      ctx.restore();
     }
     const preview = interaction.connectionPreview;
     if (preview) {
       const from = nodeById.get(preview.fromId);
       if (from) {
+        const startPt = getNodeAnchor(from, preview.fromSide ?? "bottom");
+        const unit = 1 / Math.max(0.05, viewport.scale);
+        ctx.save();
         ctx.beginPath();
-        ctx.moveTo(from.x + from.width / 2, from.y + from.height);
+        ctx.moveTo(startPt.x, startPt.y);
         ctx.lineTo(preview.x, preview.y);
         ctx.strokeStyle = this.palette.accent;
-        ctx.lineWidth = 2 / viewport.scale;
+        ctx.lineWidth = 2 * unit;
+        ctx.setLineDash([6 * unit, 4 * unit]);
         ctx.stroke();
+        const angle = Math.atan2(preview.y - startPt.y, preview.x - startPt.x);
+        drawArrowhead(ctx, preview.x, preview.y, angle, 9 * unit, this.palette.accent);
+        ctx.restore();
       }
+    }
+    if (interaction.marqueeRect) {
+      const m = interaction.marqueeRect;
+      const unit = 1 / Math.max(0.05, viewport.scale);
+      ctx.save();
+      drawRoundedRectPath(ctx, m.x, m.y, m.width, m.height, 8 * unit);
+      ctx.fillStyle = withAlpha(this.palette.accent, 0.09);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(this.palette.accent, 0.85);
+      ctx.lineWidth = 1.4 * unit;
+      ctx.setLineDash([6 * unit, 4 * unit]);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Layer 6: Reserved S-Pen InkLayer
@@ -427,18 +451,11 @@ export class Canvas2DRenderer {
     lodOverviewThreshold = OVERVIEW_THRESHOLD,
     interaction?: RenderInteractionState,
   ): HitTarget {
-    // 1. Check Mindmap collapse handles first (collapsed `+N` always active;
-    // expanded `−` only active when its node is selected or hovered to prevent accidental taps)
+    // 1. Check collapsed Mindmap `+N` orbs only (V2: expanded `−` moved into `⋯` menu)
     const handleHitRadius = Math.max(20, 24 / Math.max(0.25, scale));
     for (let i = visibility.mindmapHandles.length - 1; i >= 0; i--) {
       const h = visibility.mindmapHandles[i];
-      const isActive =
-        h.collapsed ||
-        interaction?.selectedNodeId === h.nodeId ||
-        interaction?.hoveredNodeId === h.nodeId ||
-        (interaction?.hoveredMindmapHandle?.nodeId === h.nodeId &&
-          interaction?.hoveredMindmapHandle?.side === h.side);
-      if (!isActive) continue;
+      if (!h.collapsed) continue;
       if (Math.hypot(worldX - h.x, worldY - h.y) <= handleHitRadius) {
         return { type: "mindmap-toggle", nodeId: h.nodeId, side: h.side };
       }
@@ -545,6 +562,51 @@ export class Canvas2DRenderer {
         worldY <= headerRect.y + headerRect.height + headerPadY;
       if (pointInRect(worldX, worldY, group) || hitHeader) {
         return { type: "group", node: group };
+      }
+    }
+
+    // 5. Check edges (selected endpoints first, then Bezier curve proximity)
+    const nodeById = new Map<string, CanvasNode>();
+    for (const n of doc.nodes) nodeById.set(n.id, n);
+    const epHitDist = 16 / Math.max(0.2, scale);
+    const curveHitDist = 14 / Math.max(0.2, scale);
+
+    if (interaction?.selectedEdgeId) {
+      const selEdge = doc.edges.find(e => e.id === interaction.selectedEdgeId);
+      if (selEdge && !visibility.hiddenEdgeIds.has(selEdge.id)) {
+        const fromNode = nodeById.get(selEdge.fromNode);
+        const toNode = nodeById.get(selEdge.toNode);
+        if (fromNode && toNode) {
+          const sides = resolveEdgeSides(selEdge, fromNode, toNode);
+          const start = getNodeAnchor(fromNode, sides.fromSide);
+          const end = getNodeAnchor(toNode, sides.toSide);
+          if (Math.hypot(worldX - start.x, worldY - start.y) <= epHitDist) {
+            return { type: "edge-endpoint", edge: selEdge, end: "from" };
+          }
+          if (Math.hypot(worldX - end.x, worldY - end.y) <= epHitDist) {
+            return { type: "edge-endpoint", edge: selEdge, end: "to" };
+          }
+        }
+      }
+    }
+
+    for (let i = doc.edges.length - 1; i >= 0; i--) {
+      const edge = doc.edges[i];
+      if (visibility.hiddenEdgeIds.has(edge.id)) continue;
+      const fromNode = nodeById.get(edge.fromNode);
+      const toNode = nodeById.get(edge.toNode);
+      if (!fromNode || !toNode) continue;
+      const sides = resolveEdgeSides(edge, fromNode, toNode);
+      const start = getNodeAnchor(fromNode, sides.fromSide);
+      const end = getNodeAnchor(toNode, sides.toSide);
+      const handleLen = Math.min(180, Math.max(40, Math.hypot(end.x - start.x, end.y - start.y) * 0.38));
+      const c1 = offsetBySide(start, sides.fromSide, handleLen);
+      const c2 = offsetBySide(end, sides.toSide, handleLen);
+      for (let step = 0; step <= 16; step++) {
+        const pt = evalCubicBezier(start, c1, c2, end, step / 16);
+        if (Math.hypot(worldX - pt.x, worldY - pt.y) <= curveHitDist) {
+          return { type: "edge", edge, mid: evalCubicBezier(start, c1, c2, end, 0.5) };
+        }
       }
     }
 
@@ -839,6 +901,7 @@ export class Canvas2DRenderer {
     fromNode: CanvasNode,
     toNode: CanvasNode,
     scale: number,
+    isSelected = false,
   ): void {
     const sides = resolveEdgeSides(edge, fromNode, toNode);
     const start = getNodeAnchor(fromNode, sides.fromSide);
@@ -852,18 +915,21 @@ export class Canvas2DRenderer {
     const c1 = offsetBySide(start, sides.fromSide, handleLen);
     const c2 = offsetBySide(end, sides.toSide, handleLen);
 
-    const edgeColor =
-      resolveCanvasColor(edge.color, this.palette) ?? this.palette.edgeDefault;
+    const edgeColor = isSelected
+      ? this.palette.accent
+      : resolveCanvasColor(edge.color, this.palette) ?? this.palette.edgeDefault;
 
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
     ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y);
-    ctx.strokeStyle = withAlpha(edgeColor, 0.82);
-    ctx.lineWidth = Math.max(1.75, 2.2 / Math.max(0.65, Math.min(1.4, scale)));
+    ctx.strokeStyle = withAlpha(edgeColor, isSelected ? 1 : 0.82);
+    ctx.lineWidth = isSelected
+      ? Math.max(2.6, 3 / Math.max(0.5, Math.min(1.4, scale)))
+      : Math.max(1.75, 2.2 / Math.max(0.65, Math.min(1.4, scale)));
     ctx.stroke();
 
     // Arrowheads (JSON Canvas default: toEnd = "arrow", fromEnd = "none")
-    const arrowSize = 9;
+    const arrowSize = isSelected ? 10 : 9;
     if (edge.toEnd !== "none") {
       const tangentX = end.x - c2.x;
       const tangentY = end.y - c2.y;
@@ -882,6 +948,19 @@ export class Canvas2DRenderer {
           ? Math.atan2(tangentY, tangentX)
           : Math.atan2(-dy, -dx);
       drawArrowhead(ctx, start.x, start.y, angle, arrowSize, edgeColor);
+    }
+
+    if (isSelected) {
+      const unit = 1 / Math.max(0.1, scale);
+      for (const ep of [start, end]) {
+        ctx.beginPath();
+        ctx.arc(ep.x, ep.y, 5.5 * unit, 0, Math.PI * 2);
+        ctx.fillStyle = "#ECEFF4";
+        ctx.fill();
+        ctx.lineWidth = 1.8 * unit;
+        ctx.strokeStyle = this.palette.accent;
+        ctx.stroke();
+      }
     }
 
     // Edge label pill at Bezier midpoint t = 0.5 (unified Apple Frost pill)
@@ -921,10 +1000,11 @@ export class Canvas2DRenderer {
     hoveredWikilink: { x: number; y: number; width: number; height: number } | null,
   ): void {
     const accent = resolveCanvasColor(node.color, this.palette);
+    const shape = getNodeShape(node);
     const radius = 14;
 
-    // 1. Unified Apple × Nord Frost elevated card surface across ALL cards & LOD tiers
-    drawRoundedRectPath(ctx, node.x, node.y, node.width, node.height, radius);
+    // 1. Unified Apple × Nord Frost elevated card surface across ALL shapes & LOD tiers
+    drawNodeShapePath(ctx, node, shape, radius);
     const surfaceGrad = ctx.createLinearGradient(
       node.x,
       node.y,
@@ -938,7 +1018,7 @@ export class Canvas2DRenderer {
 
     // 2. Clipped interior sheen: subtle semantic tint (7–10%) + unified 1px top specular highlight
     ctx.save();
-    drawRoundedRectPath(ctx, node.x, node.y, node.width, node.height, radius);
+    drawNodeShapePath(ctx, node, shape, radius);
     ctx.clip();
 
     if (accent) {
@@ -961,7 +1041,7 @@ export class Canvas2DRenderer {
     ctx.restore();
 
     // 3. Unified hairline border (accented on select/hover, calm whisper hairline at rest)
-    drawRoundedRectPath(ctx, node.x, node.y, node.width, node.height, radius);
+    drawNodeShapePath(ctx, node, shape, radius);
     ctx.lineWidth = isSelected ? 2 : isHovered ? 1.5 : 1.1;
     ctx.strokeStyle = isSelected
       ? accent ?? this.palette.accent
@@ -972,16 +1052,26 @@ export class Canvas2DRenderer {
           : "rgba(212, 218, 229, 0.14)";
     ctx.stroke();
 
+    // Database top cylinder ellipse cap accent
+    if (shape === "database") {
+      const capRy = Math.min(18, node.height * 0.16);
+      ctx.beginPath();
+      ctx.ellipse(node.x + node.width / 2, node.y + capRy, node.width / 2, capRy, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(236, 239, 244, 0.04)";
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // 4. Clip card content
     ctx.save();
-    drawRoundedRectPath(ctx, node.x, node.y, node.width, node.height, radius);
+    drawNodeShapePath(ctx, node, shape, radius);
     ctx.clip();
 
     if (node.type === "text") {
       this.drawTextCardContent(
         ctx,
         node as CanvasTextNode,
-        lodTier,
+        shape !== "default" ? "overview" : lodTier,
         accent,
         hoveredWikilink,
       );
@@ -1419,6 +1509,67 @@ function computeEdgeRoughBounds(a: CanvasNode, b: CanvasNode): WorldRect {
   const maxX = Math.max(a.x + a.width, b.x + b.width) + pad;
   const maxY = Math.max(a.y + a.height, b.y + b.height) + pad;
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+export function getEdgeMidpoint(edge: CanvasEdge, doc: JsonCanvasDocument): WorldPoint | null {
+  const fromNode = doc.nodes.find((n) => n.id === edge.fromNode);
+  const toNode = doc.nodes.find((n) => n.id === edge.toNode);
+  if (!fromNode || !toNode) return null;
+  const sides = resolveEdgeSides(edge, fromNode, toNode);
+  const start = getNodeAnchor(fromNode, sides.fromSide);
+  const end = getNodeAnchor(toNode, sides.toSide);
+  const handleLen = Math.min(180, Math.max(40, Math.hypot(end.x - start.x, end.y - start.y) * 0.38));
+  const c1 = offsetBySide(start, sides.fromSide, handleLen);
+  const c2 = offsetBySide(end, sides.toSide, handleLen);
+  return evalCubicBezier(start, c1, c2, end, 0.5);
+}
+
+function drawNodeShapePath(
+  ctx: CanvasRenderingContext2D,
+  node: CanvasNode,
+  shape: CardShapeType,
+  defaultRadius: number,
+): void {
+  const { x, y, width: w, height: h } = node;
+  if (shape === "pill") {
+    drawRoundedRectPath(ctx, x, y, w, h, Math.min(w, h) / 2);
+    return;
+  }
+  if (shape === "diamond") {
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.lineTo(x + w / 2, y + h);
+    ctx.lineTo(x, y + h / 2);
+    ctx.closePath();
+    return;
+  }
+  if (shape === "parallelogram") {
+    const skew = Math.min(28, w * 0.14);
+    ctx.beginPath();
+    ctx.moveTo(x + skew, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w - skew, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    return;
+  }
+  if (shape === "database") {
+    const capRy = Math.min(18, h * 0.16);
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + capRy, w / 2, capRy, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(x + w, y + h - capRy);
+    ctx.ellipse(x + w / 2, y + h - capRy, w / 2, capRy, 0, 0, Math.PI);
+    ctx.closePath();
+    return;
+  }
+  if (shape === "circle") {
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.closePath();
+    return;
+  }
+  drawRoundedRectPath(ctx, x, y, w, h, defaultRadius);
 }
 
 function truncateText(

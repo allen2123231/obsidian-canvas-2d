@@ -1,7 +1,15 @@
 import { getGroupMemberNodes, inferEdgeFromSide, isGroupCollapsed, toggleGroupCollapse } from "./GraphEngine";
 import { alignRectangle, alignmentCandidates, type AlignmentGuide } from "./AlignmentEngine";
 import { rectsIntersect, type WorldRect } from "./Viewport";
-import type { CanvasGroupNode, CanvasNode, JsonCanvasDocument, EdgeSide } from "./types";
+import type {
+  CanvasGroupNode,
+  CanvasNode,
+  CardShapeType,
+  EdgeEnd,
+  EdgeSide,
+  JsonCanvasDocument,
+  ResizeCorner,
+} from "./types";
 
 /** One snapshot per user gesture; JSON snapshots retain third-party and ink metadata. */
 export class EditingSession {
@@ -106,7 +114,17 @@ export class EditingSession {
     return guides;
   }
 
-  updateNode(id: string, patch: { text?: string; label?: string; file?: string; url?: string; color?: string | null }): void {
+  updateNode(
+    id: string,
+    patch: {
+      text?: string;
+      label?: string;
+      file?: string;
+      url?: string;
+      color?: string | null;
+      shape?: CardShapeType | null;
+    },
+  ): void {
     const node = this.getDocument().nodes.find(n => n.id === id);
     if (!node) return;
     this.begin();
@@ -114,6 +132,16 @@ export class EditingSession {
     if (field && patch[field] !== undefined) node[field] = patch[field];
     if (patch.color === null) delete node.color;
     else if (patch.color !== undefined) node.color = patch.color;
+    if (patch.shape !== undefined && node.type === "text") {
+      if (patch.shape === null || patch.shape === "default") {
+        if (node.styleAttributes) {
+          delete node.styleAttributes.shape;
+          if (Object.keys(node.styleAttributes).length === 0) delete node.styleAttributes;
+        }
+      } else {
+        node.styleAttributes = { ...(node.styleAttributes ?? {}), shape: patch.shape };
+      }
+    }
     this.commit();
   }
 
@@ -123,17 +151,57 @@ export class EditingSession {
     if (!node) return;
     this.begin();
     // Removing a group removes its frame, retaining its contained cards and connections.
-    if (isGroupCollapsed(node)) toggleGroupCollapse(doc, id);
+    if (isGroupCollapsed(node)) toggleGroupCollapse(doc, id, { pushNeighbors: false });
     doc.nodes = doc.nodes.filter(n => n.id !== id);
     doc.edges = doc.edges.filter(e => e.fromNode !== id && e.toNode !== id);
     this.commit();
   }
 
+  duplicateNode(id: string, offset = 24): string | null {
+    const doc = this.getDocument();
+    const src = doc.nodes.find(n => n.id === id);
+    if (!src || src.type === "group") return null;
+    this.begin();
+    const copy: CanvasNode = JSON.parse(JSON.stringify(src));
+    copy.id = crypto.randomUUID();
+    copy.x += offset;
+    copy.y += offset;
+    delete copy.mindmapCollapsed;
+    doc.nodes.push(copy);
+    this.commit();
+    return copy.id;
+  }
+
   resize(id: string, dx: number, dy: number): void {
+    this.resizeCorner(id, "se", dx, dy);
+  }
+
+  resizeCorner(id: string, corner: ResizeCorner, dx: number, dy: number): void {
     const node = this.getDocument().nodes.find(n => n.id === id);
     if (!node || isGroupCollapsed(node)) return;
-    node.width = Math.max(120, node.width + dx);
-    node.height = Math.max(80, node.height + dy);
+    const minW = 120;
+    const minH = 80;
+    if (corner === "se") {
+      node.width = Math.max(minW, node.width + dx);
+      node.height = Math.max(minH, node.height + dy);
+    } else if (corner === "ne") {
+      const nextH = Math.max(minH, node.height - dy);
+      node.y += node.height - nextH;
+      node.height = nextH;
+      node.width = Math.max(minW, node.width + dx);
+    } else if (corner === "sw") {
+      const nextW = Math.max(minW, node.width - dx);
+      node.x += node.width - nextW;
+      node.width = nextW;
+      node.height = Math.max(minH, node.height + dy);
+    } else if (corner === "nw") {
+      const nextW = Math.max(minW, node.width - dx);
+      const nextH = Math.max(minH, node.height - dy);
+      node.x += node.width - nextW;
+      node.y += node.height - nextH;
+      node.width = nextW;
+      node.height = nextH;
+    }
   }
 
   add(type: "text" | "file" | "group", x: number, y: number, file?: string): string {
@@ -148,14 +216,114 @@ export class EditingSession {
     return id;
   }
 
-  connect(fromId: string, toId: string, fromSide: EdgeSide = "bottom"): void {
+  connect(fromId: string, toId: string, fromSide: EdgeSide = "bottom", toSide?: EdgeSide): string | null {
     const doc = this.getDocument();
     const from = doc.nodes.find(n => n.id === fromId);
     const to = doc.nodes.find(n => n.id === toId);
-    if (!from || !to || from === to) return;
+    if (!from || !to || from === to) return null;
     this.begin();
-    doc.edges.push({ id: crypto.randomUUID(), fromNode: fromId, fromSide,
-      toNode: toId, toSide: inferEdgeFromSide(to, from), toEnd: "arrow" });
+    const id = crypto.randomUUID();
+    doc.edges.push({
+      id,
+      fromNode: fromId,
+      fromSide,
+      toNode: toId,
+      toSide: toSide ?? inferEdgeFromSide(to, from),
+      toEnd: "arrow",
+    });
+    this.commit();
+    return id;
+  }
+
+  /** Lark-style quick-branch: spawn a same-size card in `side` direction (or at explicit world coords) and connect it. */
+  quickBranch(fromId: string, side: EdgeSide, targetCenter?: { x: number; y: number }): string | null {
+    const doc = this.getDocument();
+    const from = doc.nodes.find(n => n.id === fromId);
+    if (!from) return null;
+    const gap = 80;
+    const w = from.type === "group" ? 320 : from.width;
+    const h = from.type === "group" ? 200 : from.height;
+    let x = from.x;
+    let y = from.y;
+    let toSide: EdgeSide = "left";
+    if (targetCenter) {
+      x = targetCenter.x - w / 2;
+      y = targetCenter.y - h / 2;
+      toSide = inferEdgeFromSide({ ...from, x, y, width: w, height: h }, from);
+    } else if (side === "right") {
+      x = from.x + from.width + gap;
+      toSide = "left";
+    } else if (side === "left") {
+      x = from.x - w - gap;
+      toSide = "right";
+    } else if (side === "bottom") {
+      y = from.y + from.height + gap;
+      toSide = "top";
+    } else {
+      y = from.y - h - gap;
+      toSide = "bottom";
+    }
+
+    this.begin();
+    const newId = crypto.randomUUID();
+    const newNode: CanvasNode = { id: newId, type: "text", x, y, width: w, height: h, text: "" };
+    if (from.color) newNode.color = from.color;
+    if (from.styleAttributes?.shape && from.type === "text") {
+      newNode.styleAttributes = { shape: from.styleAttributes.shape };
+    }
+    doc.nodes.push(newNode);
+    doc.edges.push({
+      id: crypto.randomUUID(),
+      fromNode: fromId,
+      fromSide: side,
+      toNode: newId,
+      toSide,
+      toEnd: "arrow",
+    });
+    this.commit();
+    return newId;
+  }
+
+  updateEdge(
+    id: string,
+    patch: { label?: string | null; color?: string | null; fromEnd?: EdgeEnd; toEnd?: EdgeEnd },
+  ): void {
+    const edge = this.getDocument().edges.find(e => e.id === id);
+    if (!edge) return;
+    this.begin();
+    if (patch.label === null || patch.label === "") delete edge.label;
+    else if (patch.label !== undefined) edge.label = patch.label;
+    if (patch.color === null) delete edge.color;
+    else if (patch.color !== undefined) edge.color = patch.color;
+    if (patch.fromEnd !== undefined) edge.fromEnd = patch.fromEnd;
+    if (patch.toEnd !== undefined) edge.toEnd = patch.toEnd;
+    this.commit();
+  }
+
+  removeEdge(id: string): void {
+    const doc = this.getDocument();
+    if (!doc.edges.some(e => e.id === id)) return;
+    this.begin();
+    doc.edges = doc.edges.filter(e => e.id !== id);
+    this.commit();
+  }
+
+  reconnectEdge(id: string, end: "from" | "to", targetNodeId: string, targetSide?: EdgeSide): void {
+    const doc = this.getDocument();
+    const edge = doc.edges.find(e => e.id === id);
+    const target = doc.nodes.find(n => n.id === targetNodeId);
+    if (!edge || !target) return;
+    const otherId = end === "from" ? edge.toNode : edge.fromNode;
+    if (otherId === targetNodeId) return;
+    const other = doc.nodes.find(n => n.id === otherId);
+    this.begin();
+    if (end === "from") {
+      edge.fromNode = targetNodeId;
+      edge.fromSide = targetSide ?? (other ? inferEdgeFromSide(target, other) : edge.fromSide);
+    } else {
+      edge.toNode = targetNodeId;
+      edge.toSide = targetSide ?? (other ? inferEdgeFromSide(target, other) : edge.toSide);
+    }
     this.commit();
   }
 }

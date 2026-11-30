@@ -4,10 +4,12 @@ import type {
   CanvasGroupNode,
   CanvasNode,
   EdgeSide,
+  GroupPushRecord,
   JsonCanvasDocument,
 } from "./types";
 
 export const COLLAPSED_GROUP_HEIGHT = 64;
+export const GROUP_PUSH_GAP = 24;
 const VALID_SIDES: ReadonlySet<string> = new Set([
   "top",
   "right",
@@ -95,9 +97,148 @@ export function getGroupMemberNodes(
  * Collapses or expands a group node in-place using the exact `canvas-enhance` v1.0.13
  * schema (ADR-006): `collapsed: true` + `collapsedData: { nodes (relative x/y), edges }`.
  */
+function shiftGroupWithMembers(
+  doc: JsonCanvasDocument,
+  group: CanvasGroupNode,
+  dx: number,
+  dy: number,
+): void {
+  const members = isGroupCollapsed(group) ? [] : getGroupMemberNodes(doc, group);
+  group.x += dx;
+  group.y += dy;
+  for (const m of members) {
+    m.x += dx;
+    m.y += dy;
+  }
+}
+
+function groupsOverlap(a: CanvasGroupNode, b: CanvasGroupNode): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+/**
+ * 4-way group expand push-aside with deterministic tie-breaking priority:
+ * Down (+dy) > Right (+dx) > Up (-dy) > Left (-dx), preserving GROUP_PUSH_GAP (24px).
+ */
+export function applyGroupExpandPushAside(
+  doc: JsonCanvasDocument,
+  expandedGroupId: string,
+  gap = GROUP_PUSH_GAP,
+  ownedMemberIds?: ReadonlySet<string>,
+): GroupPushRecord[] {
+  const root = doc.nodes.find(
+    (n): n is CanvasGroupNode => n.type === "group" && n.id === expandedGroupId,
+  );
+  if (!root) return [];
+
+  const rootMembers = ownedMemberIds ?? new Set(getGroupMemberNodes(doc, root).map((n) => n.id));
+  const totalShift = new Map<string, { dx: number; dy: number }>();
+  const queue: CanvasGroupNode[] = [root];
+  const maxIterations = 64;
+  let iter = 0;
+
+  while (queue.length > 0 && iter < maxIterations) {
+    iter++;
+    const pusher = queue.shift()!;
+    const pusherMembers =
+      pusher.id === root.id
+        ? rootMembers
+        : new Set(getGroupMemberNodes(doc, pusher).map((n) => n.id));
+
+    for (const candidate of doc.nodes) {
+      if (candidate.type !== "group") continue;
+      if (candidate.id === pusher.id || candidate.id === root.id) continue;
+      if (rootMembers.has(candidate.id) || pusherMembers.has(candidate.id)) continue;
+      const other = candidate as CanvasGroupNode;
+      if (!groupsOverlap(pusher, other)) continue;
+
+      const downDist = pusher.y + pusher.height + gap - other.y;
+      const rightDist = pusher.x + pusher.width + gap - other.x;
+      const upDist = other.y + other.height + gap - pusher.y;
+      const leftDist = other.x + other.width + gap - pusher.x;
+
+      // Priority order when near-tie (<= 32px): Down > Right > Up > Left
+      const options = [
+        { dx: 0, dy: downDist, cost: downDist, rank: 0 },
+        { dx: rightDist, dy: 0, cost: rightDist, rank: 1 },
+        { dx: 0, dy: -upDist, cost: upDist, rank: 2 },
+        { dx: -leftDist, dy: 0, cost: leftDist, rank: 3 },
+      ].filter((o) => o.cost > 0);
+
+      if (options.length === 0) continue;
+      const minCost = Math.min(...options.map((o) => o.cost));
+      const chosen =
+        options
+          .filter((o) => o.cost <= minCost + 32)
+          .sort((a, b) => a.rank - b.rank)[0] ?? options[0];
+
+      shiftGroupWithMembers(doc, other, chosen.dx, chosen.dy);
+      const prev = totalShift.get(other.id) ?? { dx: 0, dy: 0 };
+      totalShift.set(other.id, { dx: prev.dx + chosen.dx, dy: prev.dy + chosen.dy });
+      queue.push(other);
+    }
+  }
+
+  const records: GroupPushRecord[] = [];
+  for (const [id, shift] of totalShift.entries()) {
+    const g = doc.nodes.find((n): n is CanvasGroupNode => n.type === "group" && n.id === id);
+    if (!g || (shift.dx === 0 && shift.dy === 0)) continue;
+    records.push({
+      id,
+      dx: shift.dx,
+      dy: shift.dy,
+      expectedX: g.x,
+      expectedY: g.y,
+    });
+  }
+
+  if (records.length > 0) {
+    if (!doc["x-canvas-2d"]) doc["x-canvas-2d"] = { version: 1 };
+    if (!doc["x-canvas-2d"].groupPushMemory) doc["x-canvas-2d"].groupPushMemory = {};
+    doc["x-canvas-2d"].groupPushMemory[expandedGroupId] = records;
+  }
+
+  return records;
+}
+
+/**
+ * Pulls back groups previously pushed by `collapsedGroupId` along (-dx, -dy),
+ * skipping any group manually moved since expansion.
+ */
+export function applyGroupCollapsePullBack(
+  doc: JsonCanvasDocument,
+  collapsedGroupId: string,
+): number {
+  const memory = doc["x-canvas-2d"]?.groupPushMemory;
+  const records = memory?.[collapsedGroupId];
+  if (!records || records.length === 0) return 0;
+
+  let pulled = 0;
+  for (const rec of records) {
+    const g = doc.nodes.find((n): n is CanvasGroupNode => n.type === "group" && n.id === rec.id);
+    if (!g) continue;
+    // Skip if user manually moved this group since expansion
+    if (Math.hypot(g.x - rec.expectedX, g.y - rec.expectedY) > 2) continue;
+    shiftGroupWithMembers(doc, g, -rec.dx, -rec.dy);
+    pulled++;
+  }
+
+  delete memory[collapsedGroupId];
+  if (Object.keys(memory).length === 0 && doc["x-canvas-2d"]) {
+    delete doc["x-canvas-2d"].groupPushMemory;
+  }
+  return pulled;
+}
+
 export function toggleGroupCollapse(
   doc: JsonCanvasDocument,
   groupId: string,
+  options?: { pushNeighbors?: boolean },
 ): GroupToggleResult | null {
   const target = doc.nodes.find(
     (n): n is CanvasGroupNode => n.id === groupId && n.type === "group",
@@ -139,6 +280,10 @@ export function toggleGroupCollapse(
 
     doc.nodes = doc.nodes.filter((n) => !memberIds.has(n.id));
     doc.edges = remainingEdges;
+
+    if (options?.pushNeighbors !== false) {
+      applyGroupCollapsePullBack(doc, target.id);
+    }
 
     return {
       action: "collapse",
@@ -190,6 +335,15 @@ export function toggleGroupCollapse(
   target.height = restoredHeight;
   delete target.collapsed;
   delete target.collapsedData;
+
+  if (options?.pushNeighbors !== false) {
+    applyGroupExpandPushAside(
+      doc,
+      target.id,
+      GROUP_PUSH_GAP,
+      new Set(restoredNodes.map((n) => n.id)),
+    );
+  }
 
   return {
     action: "expand",
