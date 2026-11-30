@@ -22,19 +22,21 @@
 
 - **Current Version**: `0.1.0-alpha.1` (Phase 1 & Phase 2 merged into `main`; Issues `#1`, `#2`, `#3` closed)
 - **Active Milestone**: **`v0.3.0` — Phase 3: Editing & S-Pen Polish** (Issue `#4`)
+- **Current Priority (2026-11-30)**: user deferred slow-frame investigation to `docs/FOLLOW_UP.md` **PERF-001**; it is unresolved, not an active tracing task. Alignment + contextual card edit/color/delete build passes **55 tests / typecheck / build** and is now deployed to Tab S11; Obsidian restarted, three file hashes verified, test-copy view and selection toolbar observed. Manual functional acceptance remains under **EDIT-001**.
+- **Gesture Profiling (2026-11-30)**: separated native ADB pan / card drag: gfxinfo P90 11ms / 11ms, JS renderer P90 0.9ms / 1.0ms, edit-delta P90 0.1ms. Verified CDP-synthetic pinch: gfxinfo P90 14ms, renderer P90 1.7ms; not a native-touch acceptance result. Last-120-frame timing points to the submission-to-GPU-completion interval (P90 ~9.3–12.9ms), not a demonstrated JS editing bottleneck. Manual pinch attempts were contaminated; do not certify them as isolated. Runtime probes removed and viewport restored. Next: trace WebView/RenderThread/GPU stages before changing visual effects; details in the Phase 3 benchmark.
+- **Latest Manual Performance Sample (2026-11-30)**: user-reported pan/pinch/drag completed; 6,136 frames, 47 janky (0.77%), P50 6ms / P90 13ms / P95 16ms / P99 24ms. Same Obsidian process and approximately 120Hz display mode. Jank target passes using the current counter, but P90 fails the 8.33ms goal; stable 120fps is not established. Profile each gesture separately next; see benchmark report for legacy counters and measurement limits.
+- **Phase 3 Working Branch / GitHub Handoff**: `feat/p3-editing-spen` — user requested committing and uploading the current Phase 3 snapshot on 2026-11-30. Typecheck, production build, and **55 unit tests** pass. Latest alignment/card-action build is deployed on Tab S11; file hashes and selection toolbar verified. Earlier device smoke tests passed create/edit/save, drag, resize, Undo/Redo on `Phase 3 驗證.canvas`; full EDIT-001 acceptance remains pending. Publication targets the feature branch, with no `main` merge or Issue `#4` closure. Performance evidence stays in `docs/benchmarks/tab-s11-phase3.md`, deferred under PERF-001.
+- **Stitch runtime sync**: Project `716278935427476617` shows the actual `MCP Toolkit 總覽.canvas` in 2D Engine on Tab S11 (`aa9c571b667a46dca2ab113054c2d791`, tracked source `.stitch/designs/mcp-toolkit-tab-s11-runtime.png`) beside a 10-state element specimen board (`ce75ffb167374b85896c672281af6f3f`, tracked source `.stitch/designs/phase3-runtime-specimens.png`) built exclusively from unscaled real-device screenshot crops. Both screen PNGs were read back from Stitch and matched local captures byte-for-byte. These specimens are pixel-faithful image references, not separately editable vector/DOM components. Runtime design system `assets/16278668924264424601` is visible; its auto-generated Material palette still reports `#0d131e` as background, despite the screenshot and design text specifying the actual `#2E3440`. Treat the screenshots and runtime source as authoritative. Older conceptual board/design system are hidden. `docs/DESIGN.md` § Runtime reference is the current visual specification. The tracked `.stitch/designs/mcp-toolkit-tablet.png` is a historical concept, not a runtime capture.
 - **Locked Visual Design System (V1 Nord Frost — Apple × Antigravity)**:
-  - Single source of truth: `docs/DESIGN.md` + Google Stitch reference screen `.stitch/designs/mcp-toolkit-tablet.png` (Stitch Project ID: `716278935427476617`, Screen ID: `aa9c571b667a46dca2ab113054c2d791`).
+  - Single source of truth: `docs/DESIGN.md` runtime section + Stitch real-device reference (Project ID: `716278935427476617`, Screen ID: `aa9c571b667a46dca2ab113054c2d791`). The older local PNG is superseded.
   - **Idle Reading**: 0 collapse buttons visible; frameless Apple group labels (`● Title`); unified `r = 14` Frost cards with vertical gradient & `1px` top specular highlight.
   - **Contextual Reveal (Tap-to-Select / S-Pen Hover)**: Pure-icon non-white V1 Nord Frost circular buttons (`#2E3847` fill + `accent` rim) — `⌃` immediately beside group title (zero Chinese text) and `−` at mindmap outgoing edge anchors.
   - **Collapsed States**: Groups fold into V1 Nord Frost **iOS Notification Stack** (1 delicate recessed stack sheet behind + frost gradient + muted count + circular `›`); mindmap subtrees fold into a V1 Nord Frost circular count orb.
 - **Immediate Next Steps for Next AI**:
-  1. *(Quick polish)* In `src/render/Canvas2DRenderer.ts`, skip drawing the extra Overview status dot when a card title already begins with a colored circle emoji (`🟢`/`🔵`/`🟣`/`🟡`/`⚪`/`🎯`).
-  2. Begin **Milestone `v0.3.0` (Phase 3 — Issue `#4`)** on a new branch `feat/p3-editing-spen`:
-     - Card & group drag/resize (S-Pen precision + touch selection handles)
-     - Double-tap `text` card → mount single lightweight on-demand DOM editor in `.canvas-2d-overlay-layer`
-     - Bottom floating creation dock (add text/file/group cards) + drag-to-connect edges
-     - Undo/Redo stack + debounced lossless `.canvas` write-back (`CanvasDataStore`)
-     - S-Pen side-button actions & `InkLayer` toggle readiness (`src/render/InkLayer.ts`)
+  1. Validate deployed alignment and card actions on Tab S11 per `docs/FOLLOW_UP.md` **EDIT-001**: edge/center snap, transient guides, settings/menu toggle, selected edit/color/delete controls, and file/link selection before navigation. Test on `Phase 3 驗證.canvas`; selection toolbar has been visually confirmed, full manual acceptance remains pending.
+  2. Verify Android keyboard/CJK IME, native property dialogs, group-frame removal retaining children, Undo/Redo, save/reopen, and Native Canvas / Canvas Enhance round-trip (including collapsed groups, unknown fields, and ink data).
+  3. Keep performance investigation deferred under **PERF-001** until reprioritized. P90 still exceeds 8.33ms; no stable-120fps acceptance or performance fix is claimed. Complete required functional checks before committing/pushing or opening a PR for Issue `#4`.
+  4. Overview emoji duplicate-dot polish is implemented with regression coverage. Ink visibility is available in the S-Pen side-button menu; actual freehand drawing remains reserved for a future milestone.
 
 ---
 
@@ -43,6 +45,10 @@
 - `src/view/Canvas2DView.ts` — Obsidian `TextFileView` hosting the `<canvas>` surface & overlay layer
 - `src/core/types.ts` — Lossless JSON Canvas 1.0 types + `InkLayer` reserved schema
 - `src/core/CanvasDataStore.ts` — Parse / serialize with unknown-field passthrough
+- `src/core/EditingSession.ts` — Gesture transactions, bounded lossless Undo/Redo, move/resize/create/connect operations
+- `src/core/AlignmentEngine.ts` — Zoom-independent edge/center drag snapping and transient guide geometry
+- `src/view/CardPropertiesModal.ts` — On-demand native group name / file path / link URL editor
+- `docs/FOLLOW_UP.md` — Deferred performance investigation and editing acceptance checklist
 - `src/render/InkLayer.ts` — Reserved S-Pen freehand ink layer contract
 - `src/settings/PluginSettings.ts` — User settings & Settings Tab
 - `tests/` — Vitest unit tests (must stay 100% green before any push)

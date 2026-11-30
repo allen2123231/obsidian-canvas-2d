@@ -67,3 +67,21 @@ This log records key technical decisions, alternatives considered, and rationale
     - Document field: `metadata?: { version?: string; frontmatter?: Record<string, unknown> }`
 - **Decision**: Preserve all of these fields verbatim through `CanvasDataStore` (Phase 1), and adopt the exact `collapsed` / `collapsedData` / `mindmapCollapsed` representation in Phase 2 (`v0.2.0`) so collapsing a group or mindmap subtree on Tab S11 stays 100% compatible with `canvas-enhance` on Desktop Obsidian.
 - **Consequences**: Zero vendor lock-in and seamless round-trip between Desktop (`canvas-enhance`) and Tablet (`obsidian-canvas-2d`).
+
+---
+
+## ADR-007: Gesture Transactions, On-Demand Editor, and Obsidian Save Lifecycle
+- **Date**: 2026-11-30
+- **Status**: Accepted (device validation pending)
+- **Context**: Phase 3 must support tablet editing and Undo/Redo without creating DOM nodes for every card or losing unknown Canvas Enhance / ink metadata.
+- **Decision**: Use a view-owned `EditingSession` with at most 100 full-document JSON snapshots, taken at gesture boundaries rather than pointer moves. Treat drag, resize, text editing, creation, connection, and collapse as transactions; cancelled drags restore their snapshot. Reset history on file load/clear. Move expanded groups with a fixed member list captured at gesture start; leave collapsed child coordinates relative. Use one overlay textarea only while editing, preserving native text undo and IME inside it. Use Obsidian `TextFileView.requestSave()` for the documented 2-second debounce, finalizing the editor and cancelling incomplete gestures before the inherited file-unload save and explicit native switching.
+- **Consequences**: Whole-document snapshots retain unknown nested fields and ink telemetry without designing an incomplete command schema. Snapshot history uses memory proportional to document size × retained operations; profile large documents before considering structural patches. The renderer retains its dirty-frame loop and reserved InkLayer contract. Android IME, real file persistence, and device frame times require Tab S11 acceptance.
+
+---
+
+## ADR-008: Transient Alignment and Contextual Card Editing
+- **Date**: 2026-11-30
+- **Status**: Accepted (new interactions awaiting device acceptance)
+- **Decision**: Snapshot visible stationary alignment targets once per object-drag gesture; snap nearest edges/centers within 6 CSS screen pixels. Maintain the unsnapped desired position separately to prevent sticky accumulated snapping. Move expanded group members by the same correction; exclude moving members and hidden/offscreen nodes. Draw transient guides on the existing canvas and keep them out of document serialization. Provide a persistent plugin setting and Alt bypass.
+- **Editing model**: Use one selection-only theme-driven icon toolbar plus native menus/dialogs, retaining the single on-demand textarea for text. Patch only native node fields; integrate color/properties/removal into `EditingSession`. Removing group frames retains children, expanding collapsed relative-coordinate data first. First tap selects file/link cards so touch users can edit before navigating; subsequent tap opens them.
+- **Consequences**: No proprietary schema, DOM per card, permanent inspector, or InkLayer contract change. Candidate search is linear in visible candidates per move; target geometry is not rebuilt per event. Real device touch, dialog, and visual acceptance remains necessary. Performance tail latency remains deferred under PERF-001 and is not considered resolved by these changes.

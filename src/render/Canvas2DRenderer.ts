@@ -21,6 +21,8 @@ import {
   type WorldRect,
 } from "../core/Viewport";
 import type { AnimationEngine } from "./AnimationEngine";
+import { editingHandles } from "../input/editingHandles";
+import type { AlignmentGuide } from "../core/AlignmentEngine";
 import type { IInkLayer } from "./InkLayer";
 import { TextLayoutCache, type WikilinkHitBox } from "./TextLayoutCache";
 import {
@@ -53,6 +55,8 @@ export interface RenderInteractionState {
   hoveredWikilink: { nodeId: string; target: string; x: number; y: number; width: number; height: number } | null;
   hoveredGroupToggleId: string | null;
   hoveredMindmapHandle: { nodeId: string; side: EdgeSide } | null;
+  connectionPreview?: { fromId: string; x: number; y: number } | null;
+  alignmentGuides?: AlignmentGuide[];
 }
 
 export interface FrameStats {
@@ -345,6 +349,54 @@ export class Canvas2DRenderer {
         continue;
       }
       this.drawMindmapHandle(ctx, handle, viewport.scale, isHovered);
+    }
+
+    if (interaction.alignmentGuides?.length) {
+      ctx.save();
+      ctx.strokeStyle = this.palette.accent;
+      ctx.lineWidth = 1 / viewport.scale;
+      ctx.setLineDash([4 / viewport.scale, 4 / viewport.scale]);
+      for (const guide of interaction.alignmentGuides) {
+        ctx.beginPath();
+        if (guide.axis === "x") { ctx.moveTo(guide.position, guide.from); ctx.lineTo(guide.position, guide.to); }
+        else { ctx.moveTo(guide.from, guide.position); ctx.lineTo(guide.to, guide.position); }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const selected = nodeById.get(interaction.selectedNodeId ?? "");
+    if (selected && !visibility.hiddenNodeIds.has(selected.id)) {
+      ctx.strokeStyle = this.palette.accent;
+      ctx.lineWidth = 1.5 / viewport.scale;
+      ctx.strokeRect(selected.x, selected.y, selected.width, selected.height);
+      for (const handle of editingHandles(selected, viewport.scale)) {
+        const radius = 10 / viewport.scale;
+        ctx.beginPath();
+        ctx.arc(handle.x, handle.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#2E3847";
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(handle.x - radius / 2, handle.y);
+        ctx.lineTo(handle.x + radius / 2, handle.y);
+        if (handle.kind === "connect") {
+          ctx.moveTo(handle.x, handle.y - radius / 2);
+          ctx.lineTo(handle.x, handle.y + radius / 2);
+        }
+        ctx.stroke();
+      }
+    }
+    const preview = interaction.connectionPreview;
+    if (preview) {
+      const from = nodeById.get(preview.fromId);
+      if (from) {
+        ctx.beginPath();
+        ctx.moveTo(from.x + from.width / 2, from.y + from.height);
+        ctx.lineTo(preview.x, preview.y);
+        ctx.strokeStyle = this.palette.accent;
+        ctx.lineWidth = 2 / viewport.scale;
+        ctx.stroke();
+      }
     }
 
     // Layer 6: Reserved S-Pen InkLayer
@@ -956,14 +1008,15 @@ export class Canvas2DRenderer {
       const fontSize = Math.min(24, Math.max(15, Math.floor(node.height * 0.2)));
       ctx.font = `600 ${fontSize}px ${this.palette.fontSans}`;
       ctx.fillStyle = this.palette.textHeading;
-      const dotReserve = accent ? 16 : 0;
+      const showDot = accent && !/^[🟢🔵🟣🟡⚪🎯🔴🟠🟤⚫]/u.test(title.trimStart());
+      const dotReserve = showDot ? 16 : 0;
       const truncated = truncateText(ctx, title, node.width - 32 - dotReserve);
       const tw = ctx.measureText(truncated).width;
       const groupW = tw + dotReserve;
       const startX = node.x + Math.max(16, (node.width - groupW) / 2);
       const midY = node.y + node.height / 2;
 
-      if (accent) {
+      if (showDot) {
         ctx.beginPath();
         ctx.arc(startX + 4, midY, 4.5, 0, Math.PI * 2);
         ctx.fillStyle = accent;

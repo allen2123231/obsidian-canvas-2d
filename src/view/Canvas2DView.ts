@@ -1,4 +1,5 @@
-import { TextFileView, WorkspaceLeaf } from "obsidian";
+import { Menu, Notice, setIcon, SuggestModal, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
+import { EditingSession } from "../core/EditingSession";
 import { CanvasDataStore } from "../core/CanvasDataStore";
 import {
   computeGraphVisibility,
@@ -13,6 +14,7 @@ import { AnimationEngine } from "../render/AnimationEngine";
 import { Canvas2DRenderer } from "../render/Canvas2DRenderer";
 import { ReservedInkLayer } from "../render/InkLayer";
 import type Canvas2DPlugin from "../main";
+import { CardPropertiesModal } from "./CardPropertiesModal";
 
 export const CANVAS_2D_VIEW_TYPE = "canvas-2d-view";
 
@@ -36,6 +38,12 @@ export class Canvas2DView extends TextFileView {
   private input: InputController | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private pendingInitialFit = true;
+  private overlay: HTMLDivElement | null = null;
+  private editor: { id: string; el: HTMLTextAreaElement } | null = null;
+  private undoButton: HTMLButtonElement | null = null;
+  private redoButton: HTMLButtonElement | null = null;
+  private selectionToolbar: HTMLDivElement | null = null;
+  private edits = new EditingSession(() => this.store.getDocument(), () => this.documentChanged());
 
   constructor(leaf: WorkspaceLeaf, plugin: Canvas2DPlugin) {
     super(leaf);
@@ -60,8 +68,24 @@ export class Canvas2DView extends TextFileView {
     this.containerElRef = wrapper;
     this.canvasEl = wrapper.createEl("canvas", { cls: "canvas-2d-surface" });
     const overlay = wrapper.createDiv({ cls: "canvas-2d-overlay-layer" });
+    this.overlay = overlay;
 
     this.buildHudControls(overlay);
+    this.buildCreationDock(overlay);
+    this.buildSelectionToolbar(overlay);
+    wrapper.tabIndex = 0;
+    this.registerDomEvent(wrapper, "keydown", (ev: KeyboardEvent) => {
+      if (ev.target === this.editor?.el) return;
+      if (ev.key === "Escape" && this.input) {
+        this.input.cancelGesture();
+        this.input.interaction.selectedNodeId = null;
+        this.renderer?.markDirty();
+      }
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === "z" || ev.key.toLowerCase() === "y")) {
+        ev.preventDefault();
+        this.runHistory(ev.shiftKey || ev.key.toLowerCase() === "y" ? "redo" : "undo");
+      }
+    });
 
     this.renderer = new Canvas2DRenderer(this.canvasEl);
     this.input = new InputController(
@@ -75,6 +99,29 @@ export class Canvas2DView extends TextFileView {
         getLodOverviewThreshold: () =>
           this.plugin.settings.lodOverviewThreshold,
         isInkDrawingMode: () => false, // Reserved for future S-Pen Ink drawing toggle
+        onBeforeGesture: () => { this.finishEditor(); wrapper.focus({ preventScroll: true }); },
+        onBeginEdit: (id, mode) => {
+          this.animations.clear();
+          if (mode === "move") {
+            const size = this.renderer?.getSize();
+            this.edits.beginMove(id, this.visibility.hiddenNodeIds,
+              size ? this.viewport.getVisibleWorldRect(size.width, size.height) : undefined);
+          }
+          else this.edits.begin();
+        },
+        onEditDelta: (id, mode, dx, dy, bypassSnap) => {
+          if (mode === "move") {
+            const guides = this.edits.move(dx, dy, this.viewport.scale,
+              bypassSnap || this.plugin.settings.snapToObjects === false);
+            if (this.input) this.input.interaction.alignmentGuides = guides;
+          }
+          else this.edits.resize(id, dx, dy);
+          this.visibility = computeGraphVisibility(this.store.getDocument());
+        },
+        onEndEdit: (cancel) => cancel ? this.edits.cancel() : this.edits.commit(),
+        onEditText: (id) => this.openEditor(id),
+        onConnect: (from, to) => this.edits.connect(from, to),
+        onPenContext: (id, x, y) => this.showPenMenu(id, x, y),
         onToggleGroupCollapse: (groupId) => {
           this.handleToggleGroupCollapse(groupId);
         },
@@ -126,6 +173,8 @@ export class Canvas2DView extends TextFileView {
       (now) => {
         const inertiaActive = this.input?.stepAnimation(now) ?? false;
         const animActive = this.animations.step(now);
+        this.positionEditor();
+        this.updateSelectionToolbar();
         return inertiaActive || animActive;
       },
     );
@@ -161,6 +210,8 @@ export class Canvas2DView extends TextFileView {
   }
 
   override async onClose(): Promise<void> {
+    this.finishEditor();
+    this.input?.cancelGesture();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.input?.destroy();
@@ -169,6 +220,10 @@ export class Canvas2DView extends TextFileView {
     this.renderer = null;
     this.canvasEl = null;
     this.containerElRef = null;
+    this.overlay = null;
+    this.undoButton = null;
+    this.redoButton = null;
+    this.selectionToolbar = null;
     this.contentEl.empty();
   }
 
@@ -176,8 +231,20 @@ export class Canvas2DView extends TextFileView {
     return this.store.serialize();
   }
 
+  override async onUnloadFile(file: TFile): Promise<void> {
+    this.finishEditor();
+    this.input?.cancelGesture();
+    await super.onUnloadFile(file);
+  }
+
   setViewData(data: string, clear: boolean): void {
+    // File reloads replace the history boundary; never apply old snapshots to a new file.
+    this.input?.cancelGesture();
+    this.finishEditor(true);
+    this.edits.reset();
     this.store = CanvasDataStore.parse(data);
+    if (this.input) this.input.interaction.selectedNodeId = null;
+    this.updateHistoryButtons();
     this.visibility = computeGraphVisibility(this.store.getDocument());
     const ext = this.store.getDocument()["x-canvas-2d"];
     this.inkLayer.setEnabled(this.plugin.settings.enableInkLayer);
@@ -203,7 +270,12 @@ export class Canvas2DView extends TextFileView {
   }
 
   clear(): void {
+    this.input?.cancelGesture();
+    this.finishEditor(true);
+    this.edits.reset();
     this.store = new CanvasDataStore();
+    if (this.input) this.input.interaction.selectedNodeId = null;
+    this.updateHistoryButtons();
     this.visibility = computeGraphVisibility(this.store.getDocument());
     this.animations.clear();
     this.pendingInitialFit = true;
@@ -211,9 +283,10 @@ export class Canvas2DView extends TextFileView {
   }
 
   private handleToggleGroupCollapse(groupId: string): void {
+    this.edits.begin();
     const doc = this.store.getDocument();
     const res = toggleGroupCollapse(doc, groupId);
-    if (!res) return;
+    if (!res) { this.edits.cancel(); return; }
 
     this.animations.animateGroupHeight(res.groupId, res.fromHeight, res.toHeight);
     if (res.action === "expand" && res.affectedNodes.length > 0) {
@@ -222,13 +295,14 @@ export class Canvas2DView extends TextFileView {
 
     this.visibility = computeGraphVisibility(doc);
     this.renderer?.markDirty();
-    this.requestSave();
+    this.edits.commit();
   }
 
   private handleToggleMindmapCollapse(nodeId: string, side: EdgeSide): void {
+    this.edits.begin();
     const doc = this.store.getDocument();
     const res = toggleMindmapCollapse(doc, nodeId, side);
-    if (!res) return;
+    if (!res) { this.edits.cancel(); return; }
 
     if (res.action === "expand" && res.subtreeNodeIds.length > 0) {
       this.animations.animateNodesFadeIn(res.subtreeNodeIds);
@@ -236,7 +310,7 @@ export class Canvas2DView extends TextFileView {
 
     this.visibility = computeGraphVisibility(doc);
     this.renderer?.markDirty();
-    this.requestSave();
+    this.edits.commit();
   }
 
   public fitToView(): void {
@@ -292,10 +366,219 @@ export class Canvas2DView extends TextFileView {
 
   private async switchToNativeCanvas(): Promise<void> {
     if (!this.file) return;
+    this.finishEditor();
+    this.input?.cancelGesture();
+    await this.save();
     this.plugin.markBypassAutoOpen(this.file.path, this.leaf);
     await this.leaf.setViewState({
       type: "canvas",
       state: { file: this.file.path },
     });
+  }
+
+  private documentChanged(): void {
+    this.visibility = computeGraphVisibility(this.store.getDocument());
+    const ext = this.store.getDocument()["x-canvas-2d"];
+    this.inkLayer.setStrokes(ext?.inkStrokes ?? []);
+    this.renderer?.markDirty();
+    this.updateHistoryButtons();
+    this.requestSave(); // Use Obsidian's built-in debounced file save.
+  }
+
+  private updateHistoryButtons(): void {
+    if (this.undoButton) this.undoButton.disabled = !this.edits.canUndo;
+    if (this.redoButton) this.redoButton.disabled = !this.edits.canRedo;
+  }
+
+  private runHistory(action: "undo" | "redo"): void {
+    this.input?.cancelGesture();
+    this.finishEditor();
+    this.animations.clear();
+    this.edits[action]();
+    if (this.input && !this.store.getNodes().some(n => n.id === this.input?.interaction.selectedNodeId)) {
+      this.input.interaction.selectedNodeId = null;
+    }
+    this.updateHistoryButtons();
+  }
+
+  private openEditor(id: string): void {
+    this.finishEditor();
+    const node = this.store.getNodes().find(n => n.id === id && n.type === "text");
+    if (!node || !this.overlay) return;
+    this.edits.begin();
+    const el = this.overlay.createEl("textarea", {
+      cls: "canvas-2d-text-editor", attr: { "aria-label": "Edit card text", spellcheck: "false" },
+    });
+    el.value = String(node.text ?? "");
+    this.editor = { id, el };
+    el.addEventListener("input", () => {
+      node.text = el.value;
+      this.renderer?.markDirty();
+      this.requestSave();
+    });
+    el.addEventListener("keydown", ev => {
+      ev.stopPropagation();
+      if (ev.isComposing) return;
+      if (ev.key === "Escape") { ev.preventDefault(); this.finishEditor(true); }
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") { ev.preventDefault(); this.finishEditor(); }
+    });
+    el.addEventListener("blur", () => this.finishEditor());
+    this.positionEditor();
+    this.updateSelectionToolbar();
+    el.focus();
+  }
+
+  private positionEditor(): void {
+    if (!this.editor) return;
+    const node = this.store.getNodes().find(n => n.id === this.editor?.id);
+    if (!node) return;
+    const point = this.viewport.worldToScreen(node.x, node.y);
+    Object.assign(this.editor.el.style, {
+      left: `${point.x}px`, top: `${point.y}px`, width: `${node.width}px`, height: `${node.height}px`,
+      transform: `scale(${this.viewport.scale})`,
+    });
+  }
+
+  private finishEditor(cancel = false): void {
+    if (!this.editor) return;
+    const { el } = this.editor;
+    this.editor = null;
+    el.remove();
+    if (cancel) this.edits.cancel(); else this.edits.commit();
+    this.updateSelectionToolbar();
+  }
+
+  private createCard(type: "text" | "file" | "group", file?: string): void {
+    this.input?.cancelGesture();
+    this.finishEditor();
+    if (!this.renderer) return;
+    const size = this.renderer.getSize();
+    const center = this.viewport.screenToWorld(size.width / 2, size.height / 2);
+    const id = this.edits.add(type, center.x - (type === "group" ? 300 : 160),
+      center.y - (type === "group" ? 200 : 100), file);
+    if (this.input) this.input.interaction.selectedNodeId = id;
+    if (type === "text") this.openEditor(id);
+    this.renderer.markDirty();
+  }
+
+  private buildCreationDock(overlay: HTMLDivElement): void {
+    const dock = overlay.createDiv({ cls: "canvas-2d-creation-dock", attr: { role: "toolbar", "aria-label": "Canvas editing" } });
+    const button = (label: string, icon: string, action: () => void) => {
+      const el = dock.createEl("button", { cls: "canvas-2d-hud-btn", attr: { type: "button", "aria-label": label, title: label } });
+      setIcon(el, icon);
+      el.addEventListener("click", action);
+      return el;
+    };
+    button("Add text card", "type", () => this.createCard("text"));
+    button("Add file card", "file-plus", () => {
+      const view = this;
+      new class extends SuggestModal<TFile> {
+        getSuggestions(query: string): TFile[] {
+          return view.app.vault.getFiles().filter(file => file.path.toLowerCase().includes(query.toLowerCase()));
+        }
+        renderSuggestion(file: TFile, el: HTMLElement): void { el.setText(file.path); }
+        onChooseSuggestion(file: TFile): void { view.createCard("file", file.path); }
+      }(this.app).open();
+    });
+    button("Add group", "group", () => this.createCard("group"));
+    this.undoButton = button("Undo", "undo-2", () => this.runHistory("undo"));
+    this.redoButton = button("Redo", "redo-2", () => this.runHistory("redo"));
+    this.updateHistoryButtons();
+  }
+
+  private showPenMenu(id: string | null, x: number, y: number): void {
+    const menu = new Menu();
+    const node = this.store.getNodes().find(n => n.id === id);
+    if (node) {
+      menu.addItem(item => item.setTitle("Edit card").setIcon("pencil").onClick(() => this.editCard(node.id)));
+      menu.addItem(item => item.setTitle("Card color").setIcon("palette").onClick(() => this.showColorMenu(node.id, x, y)));
+      menu.addItem(item => item.setTitle(node.type === "group" ? "Remove group frame" : "Delete card").setIcon("trash-2").onClick(() => this.deleteCard(node.id)));
+    }
+    menu.addItem(item => item.setTitle("Align while dragging").setIcon("align-center")
+      .setChecked(this.plugin.settings.snapToObjects !== false).onClick(() => {
+        this.plugin.settings.snapToObjects = this.plugin.settings.snapToObjects === false;
+        void this.plugin.saveSettings();
+      }));
+    menu.addItem(item => item.setTitle("Undo").setIcon("undo-2").setDisabled(!this.edits.canUndo).onClick(() => this.runHistory("undo")));
+    menu.addItem(item => item.setTitle("Redo").setIcon("redo-2").setDisabled(!this.edits.canRedo).onClick(() => this.runHistory("redo")));
+    menu.addItem(item => item.setTitle("Ink layer (reserved)").setIcon("pen-tool").setChecked(this.inkLayer.enabled).onClick(() => {
+      this.inkLayer.setEnabled(!this.inkLayer.enabled);
+      this.renderer?.markDirty();
+      new Notice("Ink layer visibility toggled. Freehand drawing is planned for a future milestone.");
+    }));
+    menu.showAtPosition({ x, y });
+  }
+
+  private editCard(id: string): void {
+    this.input?.cancelGesture();
+    this.finishEditor();
+    const node = this.store.getNodes().find(n => n.id === id);
+    if (!node) return;
+    if (node.type === "text") { this.openEditor(id); return; }
+    const field = node.type === "group" ? "label" : node.type === "file" ? "file" : node.type === "link" ? "url" : null;
+    if (!field) return;
+    const originalFile = this.file?.path;
+    const label = field === "label" ? "Group name" : field === "file" ? "File path" : "Link URL";
+    new CardPropertiesModal(this.app, label, String(node[field] ?? ""), value => {
+      // The view can navigate to another file while a native dialog is open.
+      if (this.file?.path !== originalFile) return;
+      this.finishEditor();
+      this.input?.cancelGesture();
+      this.edits.updateNode(id, { [field]: field === "label" ? value : value.trim() });
+    }, field === "label").open();
+  }
+
+  private deleteCard(id: string): void {
+    this.finishEditor();
+    this.input?.cancelGesture();
+    this.animations.clear();
+    this.edits.removeNode(id);
+    if (this.input) this.input.interaction.selectedNodeId = null;
+    this.updateSelectionToolbar();
+  }
+
+  private showColorMenu(id: string, x: number, y: number): void {
+    this.finishEditor();
+    this.input?.cancelGesture();
+    const originalFile = this.file?.path;
+    const menu = new Menu();
+    const colors = [null, "1", "2", "3", "4", "5", "6"];
+    for (const color of colors) {
+      menu.addItem(item => item.setTitle(color === null ? "Default color" : `Canvas color ${color}`)
+        .setChecked((this.store.getNodes().find(n => n.id === id)?.color ?? null) === color)
+        .onClick(() => {
+          if (this.file?.path === originalFile) this.edits.updateNode(id, { color });
+        }));
+    }
+    menu.showAtPosition({ x, y });
+  }
+
+  private buildSelectionToolbar(overlay: HTMLDivElement): void {
+    const toolbar = overlay.createDiv({ cls: "canvas-2d-selection-toolbar", attr: { role: "toolbar", "aria-label": "Selected card actions" } });
+    this.selectionToolbar = toolbar;
+    toolbar.hidden = true;
+    const add = (label: string, icon: string, action: (id: string, button: HTMLButtonElement) => void) => {
+      const button = toolbar.createEl("button", { cls: "canvas-2d-hud-btn", attr: { type: "button", title: label, "aria-label": label } });
+      setIcon(button, icon);
+      // Keep an open textarea focused until the requested action can commit it explicitly.
+      button.addEventListener("pointerdown", event => event.preventDefault());
+      button.addEventListener("click", () => {
+        const id = this.input?.interaction.selectedNodeId;
+        if (id) action(id, button);
+      });
+    };
+    add("Edit card", "pencil", id => this.editCard(id));
+    add("Card color", "palette", (id, button) => {
+      const rect = button.getBoundingClientRect();
+      this.showColorMenu(id, rect.left, rect.top);
+    });
+    add("Delete card or remove group frame", "trash-2", id => this.deleteCard(id));
+  }
+
+  private updateSelectionToolbar(): void {
+    if (!this.selectionToolbar) return;
+    const id = this.input?.interaction.selectedNodeId;
+    this.selectionToolbar.hidden = !id || !!this.editor ||
+      !this.store.getNodes().some(n => n.id === id && !this.visibility.hiddenNodeIds.has(id));
   }
 }

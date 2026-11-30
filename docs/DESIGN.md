@@ -1,5 +1,46 @@
 # Design System: Canvas 2D Pro — MCP Toolkit Architecture Board
 
+## Runtime reference and Stitch sync (2026-11-30)
+
+This section records the Phase 3 UI **actually deployed to Tab S11** and overrides older conceptual examples below when they differ. The Stitch main reference uses `.stitch/designs/mcp-toolkit-tab-s11-runtime.png`: the original `MCP Toolkit 總覽.canvas` opened in 2D Engine on Tab S11. The older `.tmp/phase3-device-20261130/current.png` shows a separate Phase 3 test copy and is not the main Stitch reference. Obsidian supplies its own application top bar; the plugin owns only the full-size canvas, bottom-centered creation dock, bottom-right zoom HUD, and one temporary text editor. The old Stitch mockup with a custom left sidebar, dashboard hero, badges, fabricated node data, serif typography, and a black `#0e131d` background does not represent the product.
+
+### Runtime color and type source
+
+- `ThemePalette.ts` reads live Obsidian variables (`--canvas-background`, `--background-secondary`, `--background-modifier-border`, `--text-normal`, `--text-muted`, `--color-accent`, `--canvas-color-1` through `6`). The visual result varies with the active Obsidian theme. Its Nord fallbacks are canvas `#2E3440`, card base `#383D49`, border `#4C566A`, heading `#ECEFF4`, body `#D4DAE5`, muted `#9AA5B8`, accent `#88C0D0`. Use the actual tablet capture for the current theme rather than treating fallbacks as exact pixels.
+- Rendered cards use a vertical `#373E4D` to `#2F3542` gradient, a `1.4px` clipped top sheen, and a `1.1px` idle hairline. Colored cards add a semantic wash (`11%` Overview; `7.5%` Compact/Detail) and an accent border. Selection draws a `2px` accent border and a separate rectangle/handles. Radius `14px`.
+- Canvas card and group text use Obsidian theme typography through `ThemePalette.fontSans` (with CJK fallbacks). Current code fallback is Inter / Noto Sans TC; `Geist` is a design preference, **not** a guarantee of the deployed canvas font. Do not substitute serif fonts or large dashboard headings.
+- In Overview, the title is centered and the body hidden. If the title begins with a colored-circle emoji or `🎯`, the renderer omits the extra status dot and its spacing. Compact shows title/summary; Detail shows Markdown-lite text and wikilinks.
+
+### Element specimen inventory
+
+| Element / state | Deployed geometry and appearance | Visibility / behavior |
+|---|---|
+| Canvas background | Full plugin view; current Obsidian theme's `--canvas-background`, Nord fallback `#2E3440` | Dot grid only when enabled and zoom ≥ 0.35 |
+| Text, file, link card | Same `14px` gradient shell and top sheen; text card has three LOD presentations | Color wash and hairline follow Canvas color 1–6; file/link text is cyan |
+| Selected card | Accent rectangle; circular `−`-style bottom-right resize grip and separate bottom `+` connection grip, both dark fill `#2E3847` with accent rim | Visible only on selection; grips keep screen-size geometry under zoom |
+| Expanded group | `16px` rounded, 6% semantic tint, 1.6px top sheen, subtle accent outline; frameless `● Title` above container | Collapse chevron appears beside title on selection or S-Pen hover |
+| Collapsed group | `64px` high foreground stack, `#384354`→`#2E3542`, one recessed sheet offset down 9px; left dot/title, muted count, right circular `›` | Entire collapsed stack is tappable to reopen |
+| Mindmap control | Dark circular `−` on outgoing edge when context revealed; collapsed state is circular cyan-rim count orb | Hidden in idle expanded reading |
+| Edges and label | Curved connectors; small dark pill at edge midpoint with compact muted text | New connection shows straight live preview while dragged |
+| Creation dock | Fixed bottom center; `6px` inset, `4px` gap, `18px` rounded gradient island with cyan top edge; five `48×48px`, `12px` radius buttons | Text, file, group, Undo, Redo; unavailable history buttons at 35% opacity |
+| Zoom HUD | Fixed bottom right, 18px from right / 22px from bottom; three vertical `48×48px` buttons, 8px gap | Plus, minus, fit-to-view |
+| Text editor | Single overlay textarea at selected card bounds; `14px` radius, 18px padding, accent border, theme secondary background | Mounted only after double-tap; removed after commit/cancel |
+| S-Pen context | Native Obsidian menu, not a custom canvas card | Side-button actions: edit selected text, Undo, Redo, reserved InkLayer visibility |
+
+### Stitch use
+
+Keep one **runtime screenshot reference** and one **real-device element specimen board** in the same Stitch project. The specimen board uses unscaled crops of Tab S11 screenshots for Overview and Detail cards, selected card controls, text editor, expanded and collapsed groups, creation dock, zoom HUD, and connector labels. Its HTML embeds the original PNGs; the visual elements are image references rather than individually editable DOM components. The source board is `.tmp/phase3-device-20261130/runtime-specimens.html`, with a standalone embedded version beside it. File/link cards, S-Pen hover, and mindmap collapse have no captured specimen yet. Stitch designs must not invent permanent left navigation, dashboard banners, unsupported metadata, or content not present in the current `.canvas` file.
+
+The Stitch design system's generated Material palette currently maps `background` to `#0d131e`, even after specifying the tablet color and updating the theme. This palette field does not match the actual canvas pixel `#2E3440`; use the real-device screens and runtime code for visual comparison and do not use that generated background token to regenerate the canvas.
+
+### Editing additions (2026-11-30; deployed, not yet synced to Stitch)
+
+- During object drag only, nearby visible object edges/centers snap within 6 CSS screen pixels. Guides are `--color-accent` / palette accent, 1 CSS px dashed (4px dash / 4px gap), drawn on canvas with no DOM layer or persistent idle marks. Guides disappear on release, cancellation, or pinch transition. Settings and the native context menu can disable snapping; desktop Alt temporarily bypasses it.
+- One selection-only action island sits above the existing creation dock (72px higher), with three 48×48px icon-only controls: edit, color, delete. It follows the dock's 18px island / 12px button geometry, live theme surfaces and accent top hairline. It is hidden without selection and while the textarea is mounted. Idle reading stays free of these controls; no sidebar or permanent property panel is introduced.
+- Text edit reuses the existing single textarea; group name, file path, and link URL edit use native Obsidian dialogs with Save/Cancel. Colors use native menus and standard Canvas 1–6 values. Removing a group removes its frame and retains its contents. All actions integrate with Undo/Redo.
+- File/link first tap selects and reveals actions; tapping the selected card opens it. Inline text wikilinks retain direct navigation. Right-click shares the S-Pen context actions.
+- Existing runtime screenshot and Stitch board describe the previous build. New build was deployed/restarted and its selection toolbar visually confirmed (`.tmp/phase3-alignment-deploy-20261130/selected.png`); full snap/dialog/IME functional acceptance remains pending.
+
 ## 1. Visual Theme & Atmosphere
 A calm, tactile, precision-crafted spatial workspace designed for high-refresh-rate tablets (Samsung Galaxy Tab S11, 2960x1848, 120Hz, S-Pen) running Obsidian Canvas. It fuses Apple Freeform's serene subtractive geometry with Antigravity Nord Frost's atmospheric depth: generous rounded corners, whisper-thin top specular highlights, zero visual clutter during idle reading, and contextual pure-icon controls that appear only on tap or stylus hover. Density is "Daily App Balanced" (5/10), Variance is "Structured Spatial" (5/10), and Motion is "Fluid 120Hz Spring" (7/10).
 

@@ -6,6 +6,7 @@ import type {
   RenderInteractionState,
 } from "../render/Canvas2DRenderer";
 import type { IInkLayer } from "../render/InkLayer";
+import { editingHandles } from "./editingHandles";
 
 interface ActivePointer {
   id: number;
@@ -28,6 +29,13 @@ export interface InputCallbacks {
   onOpenFile: (filePath: string, subpath?: string) => void;
   onOpenExternalUrl: (url: string) => void;
   onFitToView: () => void;
+  onBeforeGesture: () => void;
+  onBeginEdit: (id: string, mode: "move" | "resize") => void;
+  onEditDelta: (id: string, mode: "move" | "resize", dx: number, dy: number, bypassSnap?: boolean) => void;
+  onEndEdit: (cancel: boolean) => void;
+  onEditText: (id: string) => void;
+  onConnect: (fromId: string, toId: string) => void;
+  onPenContext: (id: string | null, x: number, y: number) => void;
 }
 
 const TAP_MAX_DIST_PX = 10;
@@ -59,7 +67,9 @@ export class InputController {
   private lastAnimTime = 0;
 
   // Double-tap tracking
-  private lastBgTapTime = 0;
+  private lastBgTapTime = -Infinity;
+  private lastNodeTap: { id: string; time: number } | null = null;
+  private gesture: { id: string; mode: "move" | "resize" | "connect"; begun: boolean } | null = null;
 
   public interaction: RenderInteractionState = {
     selectedNodeId: null,
@@ -85,10 +95,13 @@ export class InputController {
   }
 
   public destroy(): void {
+    this.cancelGesture();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("lostpointercapture", this.onPointerCancel);
+    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("wheel", this.onWheel);
     this.pointers.clear();
@@ -100,6 +113,15 @@ export class InputController {
     this.velX = 0;
     this.velY = 0;
     this.lastAnimTime = 0;
+  }
+
+  public cancelGesture(): void {
+    if (this.gesture?.begun && this.gesture.mode !== "connect") this.callbacks.onEndEdit(true);
+    this.gesture = null;
+    this.interaction.connectionPreview = null;
+    this.interaction.alignmentGuides = [];
+    this.stopInertia();
+    this.renderer.markDirty();
   }
 
   /**
@@ -145,6 +167,8 @@ export class InputController {
     this.canvas.addEventListener("pointermove", this.onPointerMove);
     this.canvas.addEventListener("pointerup", this.onPointerUp);
     this.canvas.addEventListener("pointercancel", this.onPointerUp);
+    this.canvas.addEventListener("lostpointercapture", this.onPointerCancel);
+    this.canvas.addEventListener("contextmenu", this.onContextMenu);
     this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
   }
@@ -163,6 +187,19 @@ export class InputController {
   private onPointerDown = (ev: PointerEvent): void => {
     // Only handle primary button for mouse; touch/pen are always accepted
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    // Reject palm contacts throughout stylus editing.
+    if (ev.pointerType === "touch" && (this.activePenPointerId !== null ||
+        Array.from(this.pointers.values()).some(p => p.pointerType === "pen"))) return;
+    this.callbacks.onBeforeGesture();
+    if (ev.pointerType === "pen" && (ev.button === 2 || (ev.buttons & 2) !== 0)) {
+      const pt = this.toLocalCoords(ev);
+      const hit = this.hitAt(pt.x, pt.y);
+      const id = "node" in hit ? hit.node.id : null;
+      this.interaction.selectedNodeId = id;
+      this.callbacks.onPenContext(id, ev.clientX, ev.clientY);
+      this.renderer.markDirty();
+      return;
+    }
 
     // Hardware palm rejection when S-Pen Ink Drawing Mode is explicitly active
     if (this.inkLayer.enabled && this.callbacks.isInkDrawingMode()) {
@@ -174,6 +211,12 @@ export class InputController {
       if (ev.pointerType === "touch" && this.activePenPointerId !== null) {
         return;
       }
+    }
+
+    // A palm may land before the stylus. Hand the interaction to the pen alone.
+    if (ev.pointerType === "pen" && Array.from(this.pointers.values()).some(p => p.pointerType === "touch")) {
+      this.cancelGesture();
+      this.pointers.clear();
     }
 
     this.stopInertia();
@@ -197,10 +240,21 @@ export class InputController {
     });
 
     if (this.pointers.size === 1) {
+      const world = this.viewport.screenToWorld(pt.x, pt.y);
+      const selected = this.callbacks.getDocument().nodes.find(n => n.id === this.interaction.selectedNodeId);
+      const handle = selected && editingHandles(selected, this.viewport.scale).find(h =>
+        Math.hypot(h.x - world.x, h.y - world.y) <= 22 / this.viewport.scale);
+      const hit = this.hitAt(pt.x, pt.y);
+      if (selected && handle) {
+        this.gesture = { id: selected.id, mode: handle.kind, begun: false };
+      } else if ("node" in hit) {
+        this.gesture = { id: hit.node.id, mode: "move", begun: false };
+      } else this.gesture = null;
       this.isDragging = false;
       this.didPinch = false;
       this.lastMoveTime = now;
     } else if (this.pointers.size === 2) {
+      this.cancelGesture();
       this.didPinch = true;
       this.isDragging = true;
       this.velX = 0;
@@ -243,6 +297,27 @@ export class InputController {
       }
 
       if (this.isDragging) {
+        if (this.gesture && !this.didPinch) {
+          const gesture = this.gesture;
+          const first = !gesture.begun;
+          if (first) {
+            gesture.begun = true;
+            this.interaction.selectedNodeId = gesture.id;
+            this.lastNodeTap = null;
+            if (gesture.mode !== "connect") this.callbacks.onBeginEdit(gesture.id, gesture.mode);
+          }
+          if (gesture.mode === "connect") {
+            const world = this.viewport.screenToWorld(pt.x, pt.y);
+            this.interaction.connectionPreview = { fromId: gesture.id, ...world };
+          } else {
+            this.callbacks.onEditDelta(gesture.id, gesture.mode,
+              (first ? pt.x - active.startX : dx) / this.viewport.scale,
+              (first ? pt.y - active.startY : dy) / this.viewport.scale, ev.altKey);
+          }
+          this.stopInertia();
+          this.renderer.markDirty();
+          return;
+        }
         this.viewport.panBy(dx, dy);
         const now = performance.now();
         const dt = Math.max(1, now - this.lastMoveTime);
@@ -293,6 +368,33 @@ export class InputController {
 
     this.pointers.delete(ev.pointerId);
 
+    if (this.gesture?.begun) {
+      const gesture = this.gesture;
+      if (gesture.mode === "connect") {
+        const world = this.viewport.screenToWorld(pt.x, pt.y);
+        const nodes = this.callbacks.getDocument().nodes;
+        // Drop on geometry, independently of link/collapse controls inside the target.
+        const target = [...nodes].reverse().filter(n => n.type !== "group")
+          .concat([...nodes].reverse().filter(n => n.type === "group"))
+          .find(n => n.id !== gesture.id && !this.callbacks.getVisibility().hiddenNodeIds.has(n.id) &&
+            world.x >= n.x && world.x <= n.x + n.width && world.y >= n.y && world.y <= n.y + n.height);
+        if (ev.type === "pointerup" && target) this.callbacks.onConnect(gesture.id, target.id);
+      } else this.callbacks.onEndEdit(ev.type !== "pointerup");
+      this.gesture = null;
+      this.interaction.connectionPreview = null;
+      this.interaction.alignmentGuides = [];
+      this.stopInertia();
+      this.renderer.markDirty();
+      return;
+    }
+    const wasHandle = this.gesture?.mode === "resize" || this.gesture?.mode === "connect";
+    this.gesture = null;
+    if (ev.type !== "pointerup") {
+      this.stopInertia();
+      return;
+    }
+    if (wasHandle) return;
+
     if (
       ev.type === "pointerup" &&
       !this.didPinch &&
@@ -338,8 +440,30 @@ export class InputController {
     }
   };
 
+  private onPointerCancel = (ev: PointerEvent): void => {
+    if (this.pointers.has(ev.pointerId)) {
+      this.pointers.delete(ev.pointerId);
+      this.cancelGesture();
+      this.didPinch = true;
+    }
+  };
+
+  private onContextMenu = (ev: MouseEvent): void => {
+    ev.preventDefault();
+    // Pen side-button already opens its menu on pointerdown.
+    if ((ev as PointerEvent).pointerType === "pen") return;
+    this.callbacks.onBeforeGesture();
+    const pt = this.toLocalCoords(ev);
+    const hit = this.hitAt(pt.x, pt.y);
+    const id = "node" in hit ? hit.node.id : null;
+    this.interaction.selectedNodeId = id;
+    this.callbacks.onPenContext(id, ev.clientX, ev.clientY);
+    this.renderer.markDirty();
+  };
+
   private onWheel = (ev: WheelEvent): void => {
     ev.preventDefault();
+    if (this.pointers.size > 0) return;
     this.stopInertia();
     const pt = this.toLocalCoords(ev);
 
@@ -433,6 +557,17 @@ export class InputController {
       this.interaction,
     );
 
+    const nowTap = performance.now();
+    if (hit.type !== "background") this.lastBgTapTime = -Infinity;
+    if ("node" in hit && hit.node.type === "text") {
+      if (this.lastNodeTap?.id === hit.node.id && nowTap - this.lastNodeTap.time <= DOUBLE_TAP_WINDOW_MS) {
+        this.lastNodeTap = null;
+        this.callbacks.onEditText(hit.node.id);
+        return;
+      }
+      this.lastNodeTap = { id: hit.node.id, time: nowTap };
+    } else this.lastNodeTap = null;
+
     if (hit.type === "group-toggle") {
       this.interaction.selectedNodeId = null;
       this.callbacks.onToggleGroupCollapse(hit.groupId);
@@ -453,16 +588,18 @@ export class InputController {
     }
 
     if (hit.type === "file") {
+      const alreadySelected = this.interaction.selectedNodeId === hit.node.id;
       this.interaction.selectedNodeId = hit.node.id;
       this.renderer.markDirty();
-      this.callbacks.onOpenFile(hit.file, hit.subpath);
+      if (alreadySelected) this.callbacks.onOpenFile(hit.file, hit.subpath);
       return;
     }
 
     if (hit.type === "link") {
+      const alreadySelected = this.interaction.selectedNodeId === hit.node.id;
       this.interaction.selectedNodeId = hit.node.id;
       this.renderer.markDirty();
-      this.callbacks.onOpenExternalUrl(hit.url);
+      if (alreadySelected) this.callbacks.onOpenExternalUrl(hit.url);
       return;
     }
 
@@ -476,11 +613,18 @@ export class InputController {
     const now = performance.now();
     this.interaction.selectedNodeId = null;
     if (now - this.lastBgTapTime <= DOUBLE_TAP_WINDOW_MS) {
-      this.lastBgTapTime = 0;
+      this.lastBgTapTime = -Infinity;
       this.callbacks.onFitToView();
     } else {
       this.lastBgTapTime = now;
       this.renderer.markDirty();
     }
+  }
+
+  private hitAt(sx: number, sy: number) {
+    const world = this.viewport.screenToWorld(sx, sy);
+    return this.renderer.hitTest(world.x, world.y, this.callbacks.getDocument(),
+      this.callbacks.getVisibility(), this.viewport.scale,
+      this.callbacks.getLodOverviewThreshold(), this.interaction);
   }
 }

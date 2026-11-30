@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- Drag edge/center alignment with zoom-independent 6px snapping, transient accent guides, persistent Settings/context-menu toggle, and Alt bypass.
+- Selection-only card actions: text editing, native group/file/link property dialogs, Canvas 1–6 colors, and reversible card/edge or group-frame removal preserving contained cards.
+- Alignment/property/deletion/pointer regression coverage (55 total tests); deferred rendering performance follow-up and device acceptance in `docs/FOLLOW_UP.md`.
+- Synced the original `MCP Toolkit 總覽.canvas` Phase 3 Tab S11 runtime reference and a 10-state, real-device screenshot specimen board to Stitch; documented the implemented component states and theme-token behavior in `docs/DESIGN.md`.
+- Phase 3 initial editing: card/group drag and selected resize handles, single on-demand text editor, Nord Frost creation dock with vault-file picker, drag-to-connect edges, bounded lossless Undo/Redo, and Obsidian debounced save integration (device acceptance pending).
+- S-Pen side-button editing menu and reserved InkLayer visibility toggle; stylus palm routing and cancelled-gesture rollback.
+- Regression tests for editing history, pointer gestures, text editor lifecycle, and Overview emoji status indicators (41 total tests).
 - Initial repository scaffold for `obsidian-canvas-2d` (`v0.1.0-alpha.1`).
 - Lossless JSON Canvas 1.0 data model and `CanvasDataStore` with unit tests (`tests/canvasDataStore.test.ts`).
 - Reserved S-Pen `IInkLayer` interface and `x-canvas-2d.inkStrokes` extension schema.
@@ -19,3 +26,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Phase 2 Canvas Enhance integration: Collapsible Groups (`collapsed`/`collapsedData` schema with V1 Nord Frost iOS Notification Stack & external edge routing), cycle-safe 4-direction Mindmap subtree collapse (`mindmapCollapsed` + circular Nord Frost count orbs), and 240ms 120fps `AnimationEngine`.
 - Unified Apple × Nord Frost (`V1. 冰藍微光`) card & group design system (`docs/DESIGN.md`, Google Stitch tablet reference `.stitch/designs/mcp-toolkit-tablet.png`), contextual-reveal pure-icon collapse controls, and `48×48px` tablet HUD buttons.
 - Unit tests for group and mindmap collapse (`tests/graphEngine.test.ts`, 13/13 total tests passing).
+
+### Fixed
+- File/link cards can be selected with the first tap to access editing controls; a subsequent tap opens the target.
+- Overview cards whose titles begin with a colored-circle emoji or `🎯` no longer render a duplicate status dot or reserve extra dot spacing.

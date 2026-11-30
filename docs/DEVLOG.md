@@ -5,6 +5,114 @@
 
 ---
 
+## 2026-11-30 — Session 10: GitHub Phase 3 Handoff Snapshot
+
+- User requested uploading the updates to GitHub. Prepared the current `feat/p3-editing-spen` snapshot for a Conventional Commit and push to `origin`; publication is to the feature branch, not a main-branch merge or release.
+- Included Phase 3 editing, alignment, contextual card actions, S-Pen routing, lossless history, tests/test runtime configuration, continuity/design/decision/benchmark/follow-up docs, and the two runtime screenshot references required by `docs/DESIGN.md`.
+- Re-ran **55 tests in 9 files**, typecheck, production build, and diff whitespace checks successfully. Fetched origin before publication; no remote Phase 3 branch existed at preflight.
+- Local `.tmp/` device backups, raw profiles, vault test documents, dependencies, and generated `main.js` remain ignored and are not part of the source handoff.
+- EDIT-001 remains pending full manual functional acceptance; PERF-001 remains explicitly deferred. User's upload request authorizes this work-in-progress handoff; it does not certify acceptance, merge to `main`, or close Issue `#4`. GitHub Actions runs on the feature-branch push.
+
+---
+
+## 2026-11-30 — Session 9: Alignment & Card Actions Deployed to Tab S11
+
+- User requested deployment/restart and an operation checklist while retaining performance deferral. Connected the existing SM-X930 over ADB; backed up the currently installed plugin and `Phase 3 驗證.canvas` under ignored `.tmp/phase3-alignment-deploy-20261130/backup/`.
+- Re-ran **55 tests / 9 files**, typecheck (through production build), and production bundle successfully. Deployed `main.js` (63,491 bytes), `manifest.json`, and `styles.css` with the project deployment script, then restarted Obsidian.
+- Verified all three device SHA-256 hashes against local files. Bundle hash: `c19201b27c97002dde87bee1bc928ccae74b194f703f598ae82e625faa9d447b`.
+- Observed Obsidian foreground (PID 396), opened the existing `Phase 3 驗證.canvas` through its URI, and selected the existing smoke-test card using a tap. Screenshot confirmed new edit/color/delete toolbar above the original dock, selection border, resize and connection handles. No card content or positions were intentionally changed during this smoke check.
+- A bounded startup log sample contained no matching fatal / uncaught JS errors. Screenshots retained under `.tmp/phase3-alignment-deploy-20261130/`; this is startup/entry-point verification, not full feature acceptance.
+- Updated AGENTS and EDIT-001 to deployed / manual acceptance pending. Test edge/center alignment and escape, settings toggle, group movement/cancellation, text/IME and native property dialogs, color/delete, Undo/Redo, file/link selection/navigation, and save/reopen/native round-trip next.
+- **PERF-001 stays deferred:** no gfxinfo reset, profiling, tracing, or new performance claims this session. No commit, push, or merge performed.
+
+---
+
+## 2026-11-30 — Session 8: Deferred Performance Follow-up, Drag Alignment & Card Actions
+
+- User explicitly deferred the slow-frame investigation and prioritized alignment/card editing. Created local **PERF-001** and **EDIT-001** in `docs/FOLLOW_UP.md` with evidence, limits, resume steps, and acceptance criteria. No new GitHub issue, automation, or device tracing was started.
+- Continued on `feat/p3-editing-spen`; preserved current runtime/Stitch design documentation and prior uncommitted work.
+- Added `AlignmentEngine`: nearest card/group edge and center snapping within **6 CSS screen pixels**, translated to world space by zoom. Targets are snapshotted once per gesture, excluding moving group members, graph-hidden nodes, and nodes outside the viewport. The desired unsnapped location accumulates independently, allowing natural escape from a guide. Group members receive the same final translation.
+- Added transient 1-screen-pixel accent dashed guides, cleared on finish/cancel/pinch. `Align while dragging` defaults on, can be changed through Settings or the context menu, and desktop Alt temporarily bypasses it. No alignment metadata is written into `.canvas`.
+- Added one selection-only Nord Frost toolbar above the existing dock: edit, color, delete. Text reuses the single on-demand textarea; group label, file path, and link URL use a native Obsidian dialog and commit only on Save. Color updates use JSON Canvas `color` 1–6 or remove it for default.
+- Card removal deletes its incident edges as one Undo operation. Removing a group removes its frame while retaining contained cards; collapsed groups expand their relative-coordinate children before frame removal. Undo restores the exact previous snapshot, including collapsed state and unknown metadata.
+- File/link card first tap now selects so tablet users can reach editing actions; subsequent tap opens the target. Inline wikilinks keep direct navigation. Mouse right-click shares the existing S-Pen context menu.
+- **Validation:** 9 test files / **55 passing tests**, typecheck passes, production build passes. Added coverage for snap tolerance/nearest targets/offscreen exclusions, group relative placement, bypass/escape/cancel, metadata-preserving property edits, card/edge deletion, collapsed-frame removal, and touch file/link selection.
+- **Remaining:** new alignment, toolbar layout, native dialog, pen/touch feel, Android IME, and native round-trip device acceptance under EDIT-001. No new deployment, restart, commit, push, or merge this session; earlier benchmark/device smoke-test results belong to the previous build.
+
+---
+
+## 2026-11-30 — Session 7: Separated Gestures & Rendering-Stage Profiling
+
+- Used the existing ADB connection and forwarded the active Obsidian WebView debugger. Installed temporary in-memory timing wrappers for renderer, text layout, pointer movement, and edit callbacks; no plugin source/deployment change.
+- Valid native ADB background-pan sample: 1,496 frames, 1 janky (0.07%), P50/P90/P95/P99 5/11/13/19ms. Pointer classification confirmed 566 pan moves and no object edits. JS renderer P90 0.9ms.
+- Valid native ADB card-drag sample: 1,070 frames, 0 janky, P50/P90/P95/P99 5/11/14/20ms. 525 edit-delta calls across 12 gesture transactions; renderer P90 1.0ms, edit-delta P90 0.1ms. Back-and-forth test motion has small coordinate rounding drift in the test copy.
+- Two manual pinch attempts were not pure pinch: first had 2,732 pinch-move callbacks plus 58 edit-delta calls; repeat had no pinch callbacks and 1,682 edit-delta calls with unchanged zoom. Kept the raw samples, excluded them from isolated-pinch acceptance. A preliminary pan dry run also hit object geometry and was discarded using the same event classification check.
+- Added a verified synthetic two-touch CDP sample through the ADB-forwarded WebView connection: 576 pinch-move callbacks, zero edit-delta calls; renderer P90 1.7ms; system 588 frames / 113 janky (19.22%), P50/P90/P95/P99 10/14/15/18ms. This is a different injection path and is **not native/manual pinch acceptance**.
+- Last 120 valid frame records per sample show UI-to-sync P90 ~1.8–2.4ms and submission-to-GPU-completion P90 ~9.3–12.9ms. Intervals overlap; no percentile addition or exact per-frame linkage to the JS wrappers is claimed. Main-thread drawing/editing is not the demonstrated dominant cost in these samples; WebView/Android rendering submission/completion is the next trace target. No individual visual effect or GPU saturation is proven.
+- A/B/A on the later collapsed-timeline scene: normal and restored panning each reported P90 12ms, while frozen renderer produced zero new system frames. Empty-run `4950ms` percentile values are invalid sentinels, not performance measurements. This confirms frame production is tied to redraws but does not alone locate a specific bottleneck.
+- Removed temporary wrappers and restored the viewport. Benchmark scripts, CPU samples, stage analysis, and raw counters remain under ignored `.tmp/phase3-device-20261130/`; summary added to the benchmark report. Preserve concurrent user changes to `docs/DESIGN.md`. Issue `#4` stays open.
+
+---
+
+## 2026-11-30 — Session 6: Manual Pan / Pinch / Drag Performance Readout
+
+- User reported completion of the manual pan, two-finger zoom, and card-drag workload. Read and saved app-wide `dumpsys gfxinfo md.obsidian` without resetting the accumulated sample; raw output is `.tmp/phase3-device-20261130/gfxinfo-manual.txt`.
+- Same Obsidian PID `26374`, foreground app still Obsidian, active display mode approximately 120Hz. Stats-since marker `387152339594298ns` corresponds to the manual-test reset at the end of Session 5.
+- **6,136 frames, 47 janky (0.77%), P50 6ms / P90 13ms / P95 16ms / P99 24ms**. Legacy jank: 707 (11.52%). GPU P50/P90/P95/P99: 3/8/10/17ms; slow UI-thread counter 9, slow draw-command counter 42, missed Vsync 1, missed frame deadlines 47.
+- Current jank percentage passes the <1% target, but P90 remains above 8.33ms. No stable-120fps acceptance; app-wide counters cannot separate gesture costs or reveal actual canvas FPS. Mixed manual workload is not a controlled regression comparison to synthetic Overview panning.
+- Updated the benchmark report and AGENTS status. Next performance step is separate pan/pinch/drag sampling and frame-level profiling; pen/IME and other functional acceptance remain pending. No code or deployment changes in this session.
+
+---
+
+## 2026-11-30 — Session 6: Stitch Synced to the Deployed Tab S11 Interface
+
+- Identified the mismatch: the former Stitch mockup showed a fabricated left sidebar, dashboard header and metadata cards; the actual plugin renders inside Obsidian's native shell with an edge-to-edge 2D canvas, centered five-button creation dock and bottom-right three-button zoom HUD.
+- Updated `docs/DESIGN.md` with a runtime-first element inventory derived from `Canvas2DRenderer.ts`, `ThemePalette.ts`, `Canvas2DView.ts`, `styles.css`, and the 2960×1848 device capture. The older descriptive sections remain historical context where they conflict.
+- In Stitch project `716278935427476617`, replaced the old main reference screen (`aa9c571b667a46dca2ab113054c2d791`) with the exact Tab S11 PNG and a matching image-backed HTML reference. Download verification confirmed the uploaded image bytes equal the local capture (2960×1848).
+- Initially added an illustrative 16-specimen screen (`ce75ffb167374b85896c672281af6f3f`), then replaced it after review with a 10-state board made only from Tab S11 screenshot crops: Overview and Detail cards, selected card controls, text editor, expanded and collapsed group states, dock, zoom HUD, and connectors. No fabricated component pixels remain on the board. The 1780×2300 PNG was downloaded from Stitch and verified byte-for-byte against the local board. The HTML embeds four original 2960×1848 captures. Individual image-backed specimens cannot be edited as DOM/vector components; file/link, hover, and mindmap states await real captures.
+- Created and displayed runtime design system `assets/16278668924264424601`, applied it to the specimen screen, placed both current screens together, and hid the superseded conceptual design/screens in the Stitch project. This was a design/documentation sync; no plugin code or tablet build changed.
+- Updated the Stitch design system guidance to specify the sampled canvas background `#2E3440` and live Obsidian sans typography. Stitch's generated Material token still maps `background` to `#0d131e`; the exact image-backed screens and source code remain authoritative for visual fidelity. Restored the collapsed test group on the Tab S11 after taking specimens.
+- Corrected the main Stitch reference after noticing its image came from `Phase 3 驗證.canvas`, not the original `MCP Toolkit 總覽.canvas`. Opened the original in 2D Engine on Tab S11, captured its fitted 2960×1848 display, and replaced both screenshot and self-contained HTML on screen `aa9c571b667a46dca2ab113054c2d791`. Downloaded the Stitch screenshot and verified exact byte equality with `.stitch/designs/mcp-toolkit-tab-s11-runtime.png`; saved the 10-state board at `.stitch/designs/phase3-runtime-specimens.png`. The tablet's wireless ADB connection dropped after capture; no further device changes were made.
+- Original acceptance tasks remain: manual S-Pen/IME, Native Canvas interoperability and performance follow-up (P90 currently 11ms in the initial synthetic pan sample).
+
+---
+
+## 2026-11-30 — Session 5: Phase 3 Tab S11 Deployment & Initial Device Smoke Test
+
+- Connected SM-X930 via wireless ADB, backed up the installed plugin and original canvas, built Phase 3, deployed all three plugin files, verified SHA-256 equality, and restarted Obsidian.
+- Observed the 2D view with the new dock and the Overview emoji-dot fix. Display service reports approximately 120Hz active mode.
+- Created and opened `Phase 3 驗證.canvas` as the editing test copy. Verified dock text creation, Escape cancellation, double-tap editing, ASCII text save, dragging, resizing, Undo and Redo through injected device input and saved-file pulls.
+- Initial background-pan measurement: **888 frames**, **1 janky frame (0.11%)**, **P50 5ms / P90 11ms / P95 13ms / P99 20ms**. P90 misses the 8.33ms target; app-wide gfxinfo is not direct canvas FPS. See `docs/benchmarks/tab-s11-phase3.md` for workload, limits, evidence, and manual tests.
+- Original canvas re-pull showed a timeline group position change relative to the pre-deployment backup, with 30 nodes / 15 edges retained. Cause not established; kept both snapshots and did not restore over possible user edits. Automated editing used the visibly confirmed test copy.
+- Manual Android Chinese IME, S-Pen/palm/side-button, multi-touch, edge/file/group workflows, Native Canvas round-trip, and a separate manual performance sample remain pending. Issue `#4` remains open; no push/merge performed.
+
+---
+
+## 2026-11-30 — Session 4: Phase 3 Editing Implementation (`feat/p3-editing-spen`)
+
+### Confirmed Starting State
+- Read `AGENTS.md`, `docs/DESIGN.md`, and this log. Local `main` was clean at `58dca5c` (Phase 2 PR `#6`); GitHub Issues `#1`–`#3` are closed and Issue `#4` is open.
+- Created `feat/p3-editing-spen` from `main`, retaining the locked V1 Apple × Nord Frost visual system and reserved ink contracts.
+
+### Implemented Locally
+- Overview text cards suppress their additional accent dot and its spacing when the title starts with a colored-circle emoji or `🎯`.
+- `EditingSession`: one history entry per gesture, 100-entry snapshot limit, no-op detection, branching redo, cancellation, and history reset on file reload. JSON snapshots preserve document/node/edge/vendor metadata and `x-canvas-2d.inkStrokes`.
+- Drag cards and groups in world coordinates; expanded group members move once, and collapsed group children retain their relative coordinates. Selected cards/groups expose a screen-sized bottom-right resize handle (minimum 120×80); collapsed stacks cannot be resized.
+- Selected nodes expose a separate bottom `+` handle for drag-to-connect, with a live edge preview. Dropping on a different visible node creates a standard JSON Canvas arrow edge; cancelled/self/missing-target drops create nothing.
+- Double-tap a text card to mount one textarea in `.canvas-2d-overlay-layer`. Input uses Obsidian's 2-second debounced `requestSave`; blur / Ctrl or Cmd + Enter commits one text transaction, Escape restores the original. The editor follows viewport transforms and commits before file unload / native switching.
+- Nord Frost bottom dock adds text, vault-file, and group cards, plus Undo/Redo buttons. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work outside the textarea; textarea keeps native text undo and CJK composition behavior.
+- Second-finger pinch cancels the current object gesture; pointer cancellation / lost capture restores the snapshot. Pen-first contacts reject touch palms; a pen arriving after a touch takes over without producing a mixed pinch.
+- S-Pen side-button menu offers selection, text editing, Undo/Redo, and reserved ink visibility. No freehand ink implementation or schema change.
+- Added Obsidian runtime test doubles because the npm package provides type declarations only.
+
+### Validation & Remaining Acceptance
+- Typecheck and production build pass; **8 test files / 41 tests pass**, covering history/metadata/ink preservation, group moves, pointer routing, text editor lifecycle, and Overview dot regression. `git diff --check` is clean.
+- Automated pointer and editor tests use lightweight doubles; they do not validate actual Android input, layout, IME, file saving, or device frame times.
+- **Not yet deployed or benchmarked on Tab S11.** Validate touch/pen feel, resize/connection handle discoverability, Android keyboard/CJK IME, dock file picker, save/reopen/Native Canvas round-trip, undoing collapse, and 120Hz frame times before accepting Issue `#4`.
+- No commit, push, PR, or merge performed during this session. Version remains `0.1.0-alpha.1` until release preparation.
+
+---
+
 ## 2026-11-29 — Session 3: Phase 1 Merged (`#5`) & Phase 2 Canvas Enhance Collapse (`feat/p2-canvas-enhance-collapse`)
 
 ### Completed Today

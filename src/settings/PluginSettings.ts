@@ -14,6 +14,8 @@ export interface Canvas2DSettings {
   lodDetailThreshold: number;
   /** Open clicked note links in a new tab instead of replacing the Canvas tab. */
   openLinksInNewTab: boolean;
+  /** Snap dragged node edges/centers to other visible nodes. */
+  snapToObjects: boolean;
 }
 
 export const DEFAULT_SETTINGS: Canvas2DSettings = {
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Canvas2DSettings = {
   lodOverviewThreshold: 0.45,
   lodDetailThreshold: 0.8,
   openLinksInNewTab: false,
+  snapToObjects: true,
 };
 
 export class Canvas2DSettingTab extends PluginSettingTab {
@@ -38,6 +41,14 @@ export class Canvas2DSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     containerEl.createEl("h2", { text: "Canvas 2D Pro" });
+
+    new Setting(containerEl)
+      .setName("Align while dragging")
+      .setDesc("Snap card and group edges or centers within 6 screen pixels. Hold Alt to move freely.")
+      .addToggle(toggle => toggle.setValue(this.plugin.settings.snapToObjects).onChange(async value => {
+        this.plugin.settings.snapToObjects = value;
+        await this.plugin.saveSettings();
+      }));
 
     new Setting(containerEl)
       .setName("Auto-open on tablet")

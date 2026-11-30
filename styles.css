@@ -54,3 +54,59 @@
   background-color: var(--interactive-accent, #88C0D0);
   color: var(--background-primary, #2E3440);
 }
+
+.canvas-2d-creation-dock {
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  background: linear-gradient(var(--background-secondary, #384354), var(--canvas-background, #2E3542));
+  border: 1px solid var(--background-modifier-border, rgba(212, 218, 229, .12));
+  border-top-color: var(--color-accent, #88C0D0);
+  pointer-events: auto;
+  max-width: calc(100% - 100px);
+  overflow-x: auto;
+}
+
+.canvas-2d-creation-dock .canvas-2d-hud-btn { flex: 0 0 48px; }
+.canvas-2d-selection-toolbar {
+  position: absolute;
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 72px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  pointer-events: auto;
+  background: var(--background-secondary, #383D49);
+  border: 1px solid var(--background-modifier-border, #4C566A);
+  border-top-color: var(--color-accent, #88C0D0);
+}
+.canvas-2d-selection-toolbar[hidden] { display: none; }
+.canvas-2d-hud-btn:disabled { opacity: .35; cursor: default; }
+.canvas-2d-hud-btn:focus-visible { outline: 2px solid var(--color-accent, #88C0D0); }
+
+.canvas-2d-text-editor {
+  position: absolute;
+  transform-origin: top left;
+  box-sizing: border-box;
+  pointer-events: auto;
+  touch-action: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  resize: none;
+  border-radius: 14px;
+  padding: 18px;
+  border: 1px solid var(--color-accent, #88C0D0);
+  background: var(--background-secondary, #323846);
+  color: var(--text-normal, #D4DAE5);
+  font-family: var(--font-text, "Geist", "Noto Sans TC", sans-serif);
+  font-size: 14px;
+  line-height: 21px;
+  z-index: 2;
+}
