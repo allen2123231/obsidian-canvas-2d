@@ -52,6 +52,7 @@
   flex-direction: column;
   gap: 8px;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .canvas-2d-hud-btn {
@@ -91,6 +92,7 @@
     0 3px 8px rgba(0, 0, 0, 0.36),
     0 10px 24px rgba(0, 0, 0, 0.48);
   pointer-events: auto;
+  touch-action: none;
 }
 
 .canvas-2d-creation-dock {
@@ -123,6 +125,127 @@
   padding: 6px 8px;
   z-index: 4;
   animation: canvas2dFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 110ms ease;
+}
+
+.canvas-2d-selection-toolbar.is-transforming,
+.canvas-2d-edge-toolbar.is-transforming {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.canvas-2d-toolbar-row,
+.canvas-2d-color-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.canvas-2d-toolbar-row[hidden],
+.canvas-2d-color-strip[hidden] {
+  display: none !important;
+}
+
+.canvas-2d-color-strip {
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.canvas-2d-container .canvas-2d-color-swatch {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(212, 218, 229, 0.28) !important;
+  background: transparent !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.canvas-2d-container .canvas-2d-color-swatch:active {
+  transform: scale(0.9);
+}
+
+.canvas-2d-container .canvas-2d-color-swatch.is-active {
+  border-color: #ECEFF4 !important;
+  box-shadow: 0 0 0 2px #313744, 0 0 0 4px #ECEFF4 !important;
+}
+
+.canvas-2d-multi-badge {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-accent, #88C0D0);
+  padding: 0 10px 0 6px;
+  white-space: nowrap;
+}
+
+.canvas-2d-link-popover {
+  position: absolute;
+  min-width: 210px;
+  max-width: 300px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 6;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #3D4452 0%, #313744 100%);
+  border: 1px solid rgba(212, 218, 229, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  touch-action: pan-y;
+  animation: canvas2dFadeIn 120ms ease-out;
+}
+
+.canvas-2d-link-popover[hidden] {
+  display: none !important;
+}
+
+.canvas-2d-container .canvas-2d-link-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border-radius: 10px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--text-normal, #ECEFF4) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-align: left !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.canvas-2d-container .canvas-2d-link-item:active {
+  background: rgba(136, 192, 208, 0.18) !important;
+  color: var(--color-accent, #88C0D0) !important;
+}
+
+.canvas-2d-link-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-2d-link-item-arrow {
+  flex: 0 0 auto;
+  color: var(--color-accent, #88C0D0);
+  font-size: 12px;
 }
 
 @keyframes canvas2dFadeIn {

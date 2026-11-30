@@ -137,4 +137,34 @@ describe("V2 tablet interaction spec", () => {
     toggleGroupCollapse(doc, "g1");
     expect(g2.y).toBe(400);
   });
+
+  it("supports batch move, batch color, and batch delete with single-step undo", () => {
+    const store = CanvasDataStore.parse(JSON.stringify({
+      nodes: [
+        { id: "n1", type: "text", x: 0, y: 0, width: 160, height: 80, text: "One" },
+        { id: "n2", type: "text", x: 220, y: 0, width: 160, height: 80, text: "Two" },
+        { id: "n3", type: "text", x: 600, y: 0, width: 160, height: 80, text: "Stay" },
+      ],
+      edges: [{ id: "e1", fromNode: "n1", toNode: "n3" }],
+    }));
+    const session = new EditingSession(() => store.getDocument(), () => {});
+
+    session.beginMoveMany(["n1", "n2"]);
+    session.move(40, 25, 1, true);
+    session.commit();
+    expect(store.getNodes().find(n => n.id === "n1")).toMatchObject({ x: 40, y: 25 });
+    expect(store.getNodes().find(n => n.id === "n2")).toMatchObject({ x: 260, y: 25 });
+
+    session.updateNodesColor(["n1", "n2"], "5");
+    expect(store.getNodes().find(n => n.id === "n1")?.color).toBe("5");
+    expect(store.getNodes().find(n => n.id === "n2")?.color).toBe("5");
+
+    session.removeNodes(["n1", "n2"]);
+    expect(store.getNodes().map(n => n.id)).toEqual(["n3"]);
+    expect(store.getDocument().edges).toHaveLength(0);
+
+    session.undo();
+    expect(store.getNodes().map(n => n.id)).toEqual(["n1", "n2", "n3"]);
+    expect(store.getDocument().edges).toHaveLength(1);
+  });
 });

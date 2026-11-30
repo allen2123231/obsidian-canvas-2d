@@ -57,10 +57,20 @@ export class Canvas2DView extends TextFileView {
   private undoActionEl: HTMLElement | null = null;
   private redoActionEl: HTMLElement | null = null;
   private creationDock: HTMLDivElement | null = null;
+  private marqueeButton: HTMLButtonElement | null = null;
   private selectionToolbar: HTMLDivElement | null = null;
+  private selectionActionsRow: HTMLDivElement | null = null;
+  private selectionColorStrip: HTMLDivElement | null = null;
+  private multiBadgeEl: HTMLSpanElement | null = null;
+  private singleOnlyEls: HTMLElement[] = [];
+  private openLinkButton: HTMLButtonElement | null = null;
+  private linkPopover: HTMLDivElement | null = null;
   private shapeButton: HTMLButtonElement | null = null;
   private shapePopover: HTMLDivElement | null = null;
   private edgeToolbar: HTMLDivElement | null = null;
+  private edgeActionsRow: HTMLDivElement | null = null;
+  private edgeColorStrip: HTMLDivElement | null = null;
+  private lastToolbarTargetKey = "";
   private undoToast: HTMLDivElement | null = null;
   private undoToastTimer: number | null = null;
   private edits = new EditingSession(() => this.store.getDocument(), () => this.documentChanged());
@@ -89,11 +99,25 @@ export class Canvas2DView extends TextFileView {
     this.canvasEl = wrapper.createEl("canvas", { cls: "canvas-2d-surface" });
     const overlay = wrapper.createDiv({ cls: "canvas-2d-overlay-layer" });
     this.overlay = overlay;
+    // Block horizontal swipe gestures on floating toolbars/swatches from opening Obsidian Mobile's side drawers
+    const blockDrawerSwipe = (ev: Event) => { ev.stopPropagation(); };
+    const blockDrawerMove = (ev: Event) => {
+      ev.stopPropagation();
+      // Keep vertical scroll working inside the link list popover while blocking horizontal drawer swipes elsewhere
+      const target = ev.target as HTMLElement | null;
+      if (!target?.closest?.(".canvas-2d-link-popover")) {
+        ev.preventDefault();
+      }
+    };
+    overlay.addEventListener("touchstart", blockDrawerSwipe, { passive: true });
+    overlay.addEventListener("touchmove", blockDrawerMove, { passive: false });
+    overlay.addEventListener("touchend", blockDrawerSwipe, { passive: true });
 
     this.buildHudControls(overlay);
     this.buildCreationDock(overlay);
     this.buildSelectionToolbar(overlay);
     this.buildShapePopover(overlay);
+    this.buildLinkPopover(overlay);
     this.buildEdgeToolbar(overlay);
     this.buildUndoToast(overlay);
     wrapper.tabIndex = 0;
@@ -124,13 +148,28 @@ export class Canvas2DView extends TextFileView {
         getLodOverviewThreshold: () =>
           this.plugin.settings.lodOverviewThreshold,
         isInkDrawingMode: () => false, // Reserved for future S-Pen Ink drawing toggle
-        onBeforeGesture: () => { this.finishEditor(); this.closeShapePopover(); wrapper.focus({ preventScroll: true }); },
+        onBeforeGesture: () => {
+          this.cancelCameraAnim();
+          if (this.editor) {
+            this.finishEditor();
+            return true; // UX-001 #2: consume tap-outside strictly to finish editing
+          }
+          this.closeShapePopover();
+          this.closeLinkPopover();
+          wrapper.focus({ preventScroll: true });
+          return false;
+        },
         onBeginEdit: (id, mode) => {
           this.animations.clear();
           if (mode === "move") {
             const size = this.renderer?.getSize();
-            this.edits.beginMove(id, this.visibility.hiddenNodeIds,
-              size ? this.viewport.getVisibleWorldRect(size.width, size.height) : undefined);
+            const bounds = size ? this.viewport.getVisibleWorldRect(size.width, size.height) : undefined;
+            const multiIds = this.input?.interaction.selectedNodeIds ?? [];
+            if (multiIds.length > 1 && multiIds.includes(id)) {
+              this.edits.beginMoveMany(multiIds, this.visibility.hiddenNodeIds, bounds);
+            } else {
+              this.edits.beginMove(id, this.visibility.hiddenNodeIds, bounds);
+            }
           }
           else this.edits.begin();
         },
@@ -159,6 +198,10 @@ export class Canvas2DView extends TextFileView {
           this.edits.reconnectEdge(edgeId, end, targetNodeId);
         },
         onPenContext: (id, x, y) => this.showPenMenu(id, x, y),
+        onMarqueeComplete: () => {
+          this.marqueeButton?.removeClass("is-active");
+          this.updateSelectionToolbar();
+        },
         onToggleGroupCollapse: (groupId) => {
           this.handleToggleGroupCollapse(groupId);
         },
@@ -919,6 +962,18 @@ export class Canvas2DView extends TextFileView {
       }(this.app).open();
     });
     button("Add group", "group", () => this.createCard("group"));
+    this.marqueeButton = button("Marquee multi-select", "box-select", () => {
+      if (!this.input) return;
+      this.input.marqueeMode = !this.input.marqueeMode;
+      this.marqueeButton?.toggleClass("is-active", this.input.marqueeMode);
+      if (this.input.marqueeMode) {
+        this.input.interaction.selectedNodeId = null;
+        this.input.interaction.selectedNodeIds = [];
+        this.input.interaction.selectedEdgeId = null;
+        this.renderer?.markDirty();
+        this.updateSelectionToolbar();
+      }
+    });
     this.updateHistoryButtons();
   }
 
@@ -1059,34 +1114,281 @@ export class Canvas2DView extends TextFileView {
     menu.showAtPosition({ x, y });
   }
 
+  private getActiveNodeIds(): string[] {
+    const multi = this.input?.interaction.selectedNodeIds ?? [];
+    if (multi.length > 1) return multi;
+    const single = this.input?.interaction.selectedNodeId;
+    return single ? [single] : [];
+  }
+
+  private extractCardLinks(node: CanvasNode): Array<{ label: string; kind: "file" | "wikilink" | "url"; target: string; subpath?: string }> {
+    if (node.type === "file") {
+      const filePath = String(node.file ?? "");
+      const subpath = typeof node.subpath === "string" ? node.subpath : undefined;
+      if (!filePath) return [];
+      const base = (filePath.split("/").pop() ?? filePath).replace(/\.md$/i, "");
+      return [{ label: base, kind: "file", target: filePath, subpath }];
+    }
+    if (node.type === "link") {
+      const url = String(node.url ?? "");
+      return url ? [{ label: url, kind: "url", target: url }] : [];
+    }
+    if (node.type === "text") {
+      const text = String(node.text ?? "");
+      const links: Array<{ label: string; kind: "file" | "wikilink" | "url"; target: string }> = [];
+      const seen = new Set<string>();
+      const wikiRe = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+      let m: RegExpExecArray | null;
+      while ((m = wikiRe.exec(text)) !== null) {
+        const target = m[1].trim();
+        const label = (m[2] ?? m[1]).trim();
+        const key = `w:${target}`;
+        if (target && !seen.has(key)) {
+          seen.add(key);
+          links.push({ label, kind: "wikilink", target });
+        }
+      }
+      const urlRe = /https?:\/\/[^\s)>"']+/g;
+      while ((m = urlRe.exec(text)) !== null) {
+        const target = m[0];
+        const key = `u:${target}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          links.push({ label: target.replace(/^https?:\/\//, ""), kind: "url", target });
+        }
+      }
+      return links;
+    }
+    return [];
+  }
+
+  private openCardLinkEntry(entry: { kind: "file" | "wikilink" | "url"; target: string; subpath?: string }): void {
+    if (entry.kind === "url") {
+      window.open(entry.target, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const linkText = entry.subpath ? `${entry.target}${entry.subpath}` : entry.target;
+    void this.app.workspace.openLinkText(
+      linkText,
+      this.file?.path ?? "",
+      this.plugin.settings.openLinksInNewTab,
+    );
+  }
+
+  private buildColorStrip(
+    parent: HTMLElement,
+    onPick: (color: string | null) => void,
+    onBack: () => void,
+  ): HTMLDivElement {
+    const strip = parent.createDiv({ cls: "canvas-2d-color-strip" });
+    strip.hidden = true;
+    const backBtn = strip.createEl("button", {
+      cls: "canvas-2d-bar-btn",
+      attr: { type: "button", title: "Back", "aria-label": "Back" },
+    });
+    setIcon(backBtn, "chevron-left");
+    backBtn.addEventListener("pointerdown", ev => ev.preventDefault());
+    backBtn.addEventListener("click", onBack);
+
+    const palette: Array<{ id: string | null; label: string; hex: string | null }> = [
+      { id: null, label: "預設", hex: null },
+      { id: "1", label: "紅", hex: "#BF616A" },
+      { id: "2", label: "橘", hex: "#D08770" },
+      { id: "3", label: "黃", hex: "#EBCB8B" },
+      { id: "4", label: "綠", hex: "#A3BE8C" },
+      { id: "5", label: "冰藍", hex: "#88C0D0" },
+      { id: "6", label: "紫", hex: "#B48EAD" },
+    ];
+
+    for (const c of palette) {
+      const swatch = strip.createEl("button", {
+        cls: "canvas-2d-color-swatch",
+        attr: {
+          type: "button",
+          title: c.label,
+          "aria-label": c.label,
+          "data-color": c.id ?? "",
+        },
+      });
+      if (c.hex) {
+        swatch.style.setProperty("background", c.hex, "important");
+        swatch.style.setProperty("border-color", "rgba(255,255,255,0.22)", "important");
+      }
+      swatch.addEventListener("pointerdown", ev => ev.preventDefault());
+      swatch.addEventListener("click", () => {
+        onPick(c.id);
+        strip.querySelectorAll<HTMLButtonElement>(".canvas-2d-color-swatch").forEach(btn => {
+          btn.toggleClass("is-active", (btn.dataset.color || null) === c.id);
+        });
+      });
+    }
+    return strip;
+  }
+
+  private setSelectionColorMode(open: boolean): void {
+    if (!this.selectionActionsRow || !this.selectionColorStrip) return;
+    if (open) {
+      this.closeShapePopover();
+      this.closeLinkPopover();
+      const ids = this.getActiveNodeIds();
+      const firstColor = ids.length === 1
+        ? (this.store.getNodes().find(n => n.id === ids[0])?.color ?? null)
+        : null;
+      this.selectionColorStrip.querySelectorAll<HTMLButtonElement>(".canvas-2d-color-swatch").forEach(btn => {
+        btn.toggleClass("is-active", (btn.dataset.color || null) === firstColor);
+      });
+    }
+    this.selectionActionsRow.hidden = open;
+    this.selectionColorStrip.hidden = !open;
+  }
+
+  private setEdgeColorMode(open: boolean): void {
+    if (!this.edgeActionsRow || !this.edgeColorStrip) return;
+    if (open) {
+      const edgeId = this.input?.interaction.selectedEdgeId;
+      const curColor = edgeId
+        ? (this.store.getDocument().edges.find(e => e.id === edgeId)?.color ?? null)
+        : null;
+      this.edgeColorStrip.querySelectorAll<HTMLButtonElement>(".canvas-2d-color-swatch").forEach(btn => {
+        btn.toggleClass("is-active", (btn.dataset.color || null) === curColor);
+      });
+    }
+    this.edgeActionsRow.hidden = open;
+    this.edgeColorStrip.hidden = !open;
+  }
+
   private buildSelectionToolbar(overlay: HTMLDivElement): void {
     const toolbar = overlay.createDiv({ cls: "canvas-2d-selection-toolbar", attr: { role: "toolbar", "aria-label": "Selected card actions" } });
     this.selectionToolbar = toolbar;
     toolbar.hidden = true;
-    const add = (label: string, icon: string, action: (id: string, button: HTMLButtonElement) => void, extraCls = "") => {
-      const button = toolbar.createEl("button", { cls: `canvas-2d-bar-btn ${extraCls}`.trim(), attr: { type: "button", title: label, "aria-label": label } });
+    const row = toolbar.createDiv({ cls: "canvas-2d-toolbar-row" });
+    this.selectionActionsRow = row;
+    this.singleOnlyEls = [];
+
+    this.multiBadgeEl = row.createSpan({ cls: "canvas-2d-multi-badge", text: "" });
+    this.multiBadgeEl.hidden = true;
+
+    const add = (label: string, icon: string, action: (ids: string[], button: HTMLButtonElement) => void, extraCls = "", singleOnly = true) => {
+      const button = row.createEl("button", { cls: `canvas-2d-bar-btn ${extraCls}`.trim(), attr: { type: "button", title: label, "aria-label": label } });
       setIcon(button, icon);
       button.addEventListener("pointerdown", event => event.preventDefault());
       button.addEventListener("click", () => {
-        const id = this.input?.interaction.selectedNodeId;
-        if (id) action(id, button);
+        const ids = this.getActiveNodeIds();
+        if (ids.length > 0) action(ids, button);
       });
+      if (singleOnly) this.singleOnlyEls.push(button);
       return button;
     };
-    this.shapeButton = add("Card shape", "shapes", (id, button) => this.toggleShapePopover(id, button));
-    toolbar.createDiv({ cls: "canvas-2d-bar-divider" });
-    add("Edit card", "pencil", id => this.editCard(id));
-    add("Card color", "palette", (id, button) => {
-      const rect = button.getBoundingClientRect();
-      this.showColorMenu(id, rect.left, rect.bottom + 6);
+
+    this.openLinkButton = add("Open note or links", "external-link", (ids, button) => {
+      const target = this.store.getNodes().find(n => n.id === ids[0]);
+      if (!target) return;
+      const links = this.extractCardLinks(target);
+      if (links.length === 1) {
+        this.openCardLinkEntry(links[0]);
+      } else if (links.length >= 2) {
+        this.toggleLinkPopover(links, button);
+      }
     });
-    add("Duplicate card", "copy", id => this.duplicateCard(id));
-    toolbar.createDiv({ cls: "canvas-2d-bar-divider" });
-    add("Delete card or remove group frame", "trash-2", id => this.deleteCard(id), "is-danger");
-    add("More actions", "more-horizontal", (id, button) => {
+    this.shapeButton = add("Card shape", "shapes", (ids, button) => this.toggleShapePopover(ids[0], button));
+    const div1 = row.createDiv({ cls: "canvas-2d-bar-divider" });
+    this.singleOnlyEls.push(div1);
+
+    add("Edit card", "pencil", ids => this.editCard(ids[0]));
+    // Band 08 Scheme 1: In-place color swatch strip inside the toolbar
+    add("Card color", "palette", () => this.setSelectionColorMode(true), "", false);
+    add("Duplicate card", "copy", ids => this.duplicateCard(ids[0]));
+
+    const div2 = row.createDiv({ cls: "canvas-2d-bar-divider" });
+    this.singleOnlyEls.push(div2);
+
+    add("Delete selected", "trash-2", ids => {
+      if (ids.length > 1) {
+        this.deleteNodes(ids);
+      } else {
+        this.deleteCard(ids[0]);
+      }
+    }, "is-danger", false);
+    add("More actions", "more-horizontal", (ids, button) => {
       const rect = button.getBoundingClientRect();
-      this.showPenMenu(id, rect.left, rect.bottom + 6);
+      this.showPenMenu(ids[0], rect.left, rect.bottom + 6);
     });
+
+    // Scheme 1 in-place 7-swatch color strip
+    this.selectionColorStrip = this.buildColorStrip(
+      toolbar,
+      color => {
+        const ids = this.getActiveNodeIds();
+        if (ids.length > 1) {
+          this.edits.updateNodesColor(ids, color);
+        } else if (ids.length === 1) {
+          this.edits.updateNode(ids[0], { color });
+        }
+      },
+      () => this.setSelectionColorMode(false),
+    );
+  }
+
+  private deleteNodes(ids: string[]): void {
+    this.finishEditor();
+    this.closeShapePopover();
+    this.closeLinkPopover();
+    this.input?.cancelGesture();
+    this.animations.clear();
+    const count = ids.length;
+    this.edits.removeNodes(ids);
+    if (this.input) {
+      this.input.interaction.selectedNodeId = null;
+      this.input.interaction.selectedNodeIds = [];
+    }
+    this.updateSelectionToolbar();
+    this.showUndoToast(`已刪除 ${count} 張卡片`);
+  }
+
+  private buildLinkPopover(overlay: HTMLDivElement): void {
+    const pop = overlay.createDiv({ cls: "canvas-2d-link-popover", attr: { role: "menu", "aria-label": "Card links" } });
+    this.linkPopover = pop;
+    pop.hidden = true;
+  }
+
+  private toggleLinkPopover(
+    links: Array<{ label: string; kind: "file" | "wikilink" | "url"; target: string; subpath?: string }>,
+    anchorBtn: HTMLButtonElement,
+  ): void {
+    if (!this.linkPopover || !this.overlay) return;
+    if (!this.linkPopover.hidden) {
+      this.closeLinkPopover();
+      return;
+    }
+    this.closeShapePopover();
+    this.linkPopover.empty();
+    for (const entry of links) {
+      const item = this.linkPopover.createEl("button", {
+        cls: "canvas-2d-link-item",
+        attr: { type: "button", title: entry.target },
+      });
+      item.createSpan({ cls: "canvas-2d-link-item-label", text: entry.label });
+      item.createSpan({ cls: "canvas-2d-link-item-arrow", text: "↗" });
+      item.addEventListener("pointerdown", ev => ev.preventDefault());
+      item.addEventListener("click", () => {
+        this.closeLinkPopover();
+        this.openCardLinkEntry(entry);
+      });
+    }
+    const overlayRect = this.overlay.getBoundingClientRect();
+    const btnRect = anchorBtn.getBoundingClientRect();
+    this.linkPopover.hidden = false;
+    this.openLinkButton?.addClass("is-active");
+    const popW = 240;
+    const left = Math.max(12, Math.min(overlayRect.width - popW - 12, btnRect.left - overlayRect.left));
+    const top = Math.min(overlayRect.height - 200, btnRect.bottom - overlayRect.top + 8);
+    this.linkPopover.style.left = `${left}px`;
+    this.linkPopover.style.top = `${top}px`;
+  }
+
+  private closeLinkPopover(): void {
+    if (this.linkPopover) this.linkPopover.hidden = true;
+    this.openLinkButton?.removeClass("is-active");
   }
 
   private buildShapePopover(overlay: HTMLDivElement): void {
@@ -1147,8 +1449,10 @@ export class Canvas2DView extends TextFileView {
     const bar = overlay.createDiv({ cls: "canvas-2d-edge-toolbar", attr: { role: "toolbar", "aria-label": "Selected edge actions" } });
     this.edgeToolbar = bar;
     bar.hidden = true;
+    const row = bar.createDiv({ cls: "canvas-2d-toolbar-row" });
+    this.edgeActionsRow = row;
     const add = (label: string, icon: string, action: (id: string, btn: HTMLButtonElement) => void, extraCls = "") => {
-      const btn = bar.createEl("button", { cls: `canvas-2d-bar-btn ${extraCls}`.trim(), attr: { type: "button", title: label, "aria-label": label } });
+      const btn = row.createEl("button", { cls: `canvas-2d-bar-btn ${extraCls}`.trim(), attr: { type: "button", title: label, "aria-label": label } });
       setIcon(btn, icon);
       btn.addEventListener("pointerdown", ev => ev.preventDefault());
       btn.addEventListener("click", () => {
@@ -1158,11 +1462,17 @@ export class Canvas2DView extends TextFileView {
     };
     add("Edit edge label", "type", id => this.editEdgeLabel(id));
     add("Cycle arrow style", "arrow-left-right", id => this.cycleEdgeArrowStyle(id));
-    add("Edge color", "palette", (id, btn) => {
-      const r = btn.getBoundingClientRect();
-      this.showEdgeColorMenu(id, r.left, r.bottom + 6);
-    });
+    add("Edge color", "palette", () => this.setEdgeColorMode(true));
     add("Delete edge", "trash-2", id => this.deleteEdge(id), "is-danger");
+
+    this.edgeColorStrip = this.buildColorStrip(
+      bar,
+      color => {
+        const edgeId = this.input?.interaction.selectedEdgeId;
+        if (edgeId) this.edits.updateEdge(edgeId, { color });
+      },
+      () => this.setEdgeColorMode(false),
+    );
   }
 
   private buildUndoToast(overlay: HTMLDivElement): void {
@@ -1192,43 +1502,93 @@ export class Canvas2DView extends TextFileView {
   }
 
   private updateSelectionToolbar(): void {
-    const nodeId = this.input?.interaction.selectedNodeId ?? null;
+    const multiIds = (this.input?.interaction.selectedNodeIds ?? [])
+      .filter(id => !this.visibility.hiddenNodeIds.has(id));
+    const singleNodeId = multiIds.length > 1 ? null : (this.input?.interaction.selectedNodeId ?? null);
     const edgeId = this.input?.interaction.selectedEdgeId ?? null;
-    const node = nodeId
-      ? this.store.getNodes().find(n => n.id === nodeId && !this.visibility.hiddenNodeIds.has(nodeId))
+    const isTransforming = !!this.input?.interaction.isTransforming;
+
+    const multiNodes = multiIds.length > 1
+      ? this.store.getNodes().filter(n => multiIds.includes(n.id))
+      : [];
+    const singleNode = singleNodeId
+      ? this.store.getNodes().find(n => n.id === singleNodeId && !this.visibility.hiddenNodeIds.has(singleNodeId))
       : null;
     const edge = edgeId
       ? this.store.getDocument().edges.find(e => e.id === edgeId && !this.visibility.hiddenEdgeIds.has(edgeId))
       : null;
 
-    const showNodeBar = !!node && !this.editor;
+    const isMulti = multiNodes.length > 1;
+    const showNodeBar = (isMulti || !!singleNode) && !this.editor;
     const showEdgeBar = !showNodeBar && !!edge && !this.editor;
 
-    // Single-focus mode: fade bottom creation dock whenever a node or edge is selected
+    // Reset in-place color strip whenever the selection target changes
+    const targetKey = isMulti ? `m:${multiNodes.map(n => n.id).join(",")}` : singleNode ? `n:${singleNode.id}` : edge ? `e:${edge.id}` : "";
+    if (targetKey !== this.lastToolbarTargetKey) {
+      this.lastToolbarTargetKey = targetKey;
+      this.setSelectionColorMode(false);
+      this.setEdgeColorMode(false);
+      this.closeShapePopover();
+      this.closeLinkPopover();
+    }
+
+    // Single-focus mode: fade bottom creation dock whenever a node, multi-selection, or edge is active
     this.creationDock?.toggleClass("is-faded", showNodeBar || showEdgeBar || !!this.editor);
 
     if (this.selectionToolbar) {
       this.selectionToolbar.hidden = !showNodeBar;
-      if (showNodeBar && node && this.renderer) {
-        if (this.shapeButton) this.shapeButton.hidden = node.type !== "text";
+      this.selectionToolbar.toggleClass("is-transforming", isTransforming);
+      if (isTransforming) {
+        this.closeShapePopover();
+        this.closeLinkPopover();
+      }
+      if (showNodeBar && this.renderer) {
+        for (const el of this.singleOnlyEls) el.hidden = isMulti;
+        if (this.multiBadgeEl) {
+          this.multiBadgeEl.hidden = !isMulti;
+          if (isMulti) this.multiBadgeEl.textContent = `已選 ${multiNodes.length} 項`;
+        }
+        if (!isMulti && singleNode) {
+          const links = this.extractCardLinks(singleNode);
+          if (this.openLinkButton) {
+            this.openLinkButton.hidden = links.length === 0;
+            if (links.length > 0) {
+              setIcon(this.openLinkButton, links.length > 1 ? "link-2" : "external-link");
+              this.openLinkButton.title = links.length > 1 ? `開啟連結 (${links.length})` : `開啟 ${links[0].label}`;
+            }
+          }
+          if (this.shapeButton) this.shapeButton.hidden = singleNode.type !== "text";
+        } else {
+          if (this.openLinkButton) this.openLinkButton.hidden = true;
+          if (this.shapeButton) this.shapeButton.hidden = true;
+        }
+
+        const anchorNodes = isMulti ? multiNodes : singleNode ? [singleNode] : [];
+        const minX = Math.min(...anchorNodes.map(n => n.x));
+        const minY = Math.min(...anchorNodes.map(n => n.y));
+        const maxX = Math.max(...anchorNodes.map(n => n.x + n.width));
+        const maxY = Math.max(...anchorNodes.map(n => n.y + n.height));
+
         const size = this.renderer.getSize();
-        const topCenter = this.viewport.worldToScreen(node.x + node.width / 2, node.y);
-        const bottomCenter = this.viewport.worldToScreen(node.x + node.width / 2, node.y + node.height);
-        const barW = this.selectionToolbar.offsetWidth || 320;
+        const topCenter = this.viewport.worldToScreen((minX + maxX) / 2, minY);
+        const bottomCenter = this.viewport.worldToScreen((minX + maxX) / 2, maxY);
+        const barW = this.selectionToolbar.offsetWidth || (isMulti ? 220 : 320);
         const barH = this.selectionToolbar.offsetHeight || 56;
         const left = Math.max(12, Math.min(size.width - barW - 12, topCenter.x - barW / 2));
-        // Position ABOVE card (clearing top blue dot by 36px); flip below only if too close to top edge
+        // Position ABOVE card / multi-box (clearing top blue dot by 34px); flip below only if too close to top edge
         const aboveY = topCenter.y - barH - 34;
         const top = aboveY >= 12 ? aboveY : Math.min(size.height - barH - 16, bottomCenter.y + 34);
         this.selectionToolbar.style.left = `${left}px`;
         this.selectionToolbar.style.top = `${top}px`;
       } else {
         this.closeShapePopover();
+        this.closeLinkPopover();
       }
     }
 
     if (this.edgeToolbar) {
       this.edgeToolbar.hidden = !showEdgeBar;
+      this.edgeToolbar.toggleClass("is-transforming", isTransforming);
       if (showEdgeBar && edge && this.renderer) {
         const midWorld = getEdgeMidpoint(edge, this.store.getDocument());
         if (midWorld) {

@@ -58,6 +58,7 @@ describe("editing pointer routing", () => {
   });
   it("shows guides during drag and clears them on cancellation", () => {
     const { input, event, doc } = harness();
+    input.interaction.selectedNodeId = "a";
     event("pointerdown", 50, 50);
     event("pointermove", 224, 50);
     expect(doc.nodes[0].x).toBe(200); // right edge meets target left edge at 400
@@ -67,8 +68,9 @@ describe("editing pointer routing", () => {
     expect(doc.nodes[0].x).toBe(20);
   });
 
-  it("moves cards in world coordinates and records only one operation", () => {
-    const { event, doc, session, viewport } = harness();
+  it("moves selected cards in world coordinates and records only one operation", () => {
+    const { input, event, doc, session, viewport } = harness();
+    input.interaction.selectedNodeId = "a";
     viewport.scale = 2;
     event("pointerdown", 80, 80);
     event("pointermove", 120, 100);
@@ -81,8 +83,51 @@ describe("editing pointer routing", () => {
     expect(session.canUndo).toBe(false);
   });
 
+  it("pans safely when touch slides across an unselected card (UX-001 #1)", () => {
+    const { event, doc, viewport } = harness();
+    event("pointerdown", 50, 50);
+    event("pointermove", 110, 80);
+    event("pointerup", 110, 80);
+    expect(doc.nodes[0]).toMatchObject({ x: 20, y: 20 });
+    expect(viewport.offsetX).toBe(60);
+    expect(viewport.offsetY).toBe(30);
+  });
+
+  it("arms drag after 180ms touch long-press on an unselected card (UX-001 #1)", () => {
+    vi.useFakeTimers();
+    try {
+      const { input, event, doc } = harness();
+      event("pointerdown", 50, 50);
+      vi.advanceTimersByTime(190);
+      expect(input.interaction.selectedNodeId).toBe("a");
+      event("pointermove", 100, 70);
+      event("pointerup", 100, 70);
+      expect(doc.nodes[0]).toMatchObject({ x: 70, y: 40 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("consumes tap-outside when onBeforeGesture finishes inline editing (UX-001 #2)", () => {
+    const { input, event, callbacks, viewport } = harness();
+    (callbacks.onBeforeGesture as ReturnType<typeof vi.fn>).mockReturnValueOnce(true);
+    event("pointerdown", 50, 50);
+    event("pointerup", 50, 50);
+    expect(input.interaction.selectedNodeId).toBeNull();
+    expect(viewport.offsetX).toBe(0);
+  });
+
+  it("opens inline label editor on double-tap of a group (UX-001 #3)", () => {
+    const { event, doc, callbacks } = harness();
+    doc.nodes[0] = { id: "g1", type: "group", x: 20, y: 20, width: 300, height: 200, label: "Group A" };
+    event("pointerdown", 50, 50); event("pointerup", 50, 50);
+    event("pointerdown", 50, 50); event("pointerup", 50, 50);
+    expect(callbacks.onEditText).toHaveBeenCalledExactlyOnceWith("g1");
+  });
+
   it("rolls back a drag when a second finger starts a pinch", () => {
-    const { event, doc, session, viewport } = harness();
+    const { input, event, doc, session, viewport } = harness();
+    input.interaction.selectedNodeId = "a";
     event("pointerdown", 50, 50);
     event("pointermove", 80, 80);
     event("pointerdown", 300, 300, 2);
@@ -95,7 +140,8 @@ describe("editing pointer routing", () => {
   });
 
   it.each(["pointercancel", "lostpointercapture"])("cancels a gesture on %s", type => {
-    const { event, doc, session } = harness();
+    const { input, event, doc, session } = harness();
+    input.interaction.selectedNodeId = "a";
     event("pointerdown", 50, 50);
     event("pointermove", 100, 100);
     event(type, 100, 100);

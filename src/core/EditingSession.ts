@@ -17,7 +17,7 @@ export class EditingSession {
   private future: string[] = [];
   private before: string | null = null;
   private movingIds: string[] = [];
-  private alignment: { id: string; desired: WorldRect; candidates: WorldRect[] } | null = null;
+  private alignment: { id: string; desired: WorldRect; appliedX: number; appliedY: number; candidates: WorldRect[] } | null = null;
 
   constructor(private getDocument: () => JsonCanvasDocument, private changed: () => void) {}
 
@@ -88,9 +88,45 @@ export class EditingSession {
     if (node.type === "group" && !isGroupCollapsed(node)) {
       this.movingIds.push(...getGroupMemberNodes(doc, node as CanvasGroupNode).map(n => n.id));
     }
-    this.alignment = { id, desired: { x: node.x, y: node.y, width: node.width, height: node.height },
+    this.alignment = {
+      id,
+      desired: { x: node.x, y: node.y, width: node.width, height: node.height },
+      appliedX: node.x,
+      appliedY: node.y,
       candidates: alignmentCandidates(doc.nodes, new Set([...hiddenIds, ...this.movingIds]))
-        .filter(rect => !viewportBounds || rectsIntersect(rect, viewportBounds)) };
+        .filter(rect => !viewportBounds || rectsIntersect(rect, viewportBounds)),
+    };
+  }
+
+  beginMoveMany(ids: readonly string[], hiddenIds: ReadonlySet<string> = new Set(), viewportBounds?: WorldRect): void {
+    const doc = this.getDocument();
+    const valid = ids.map(id => doc.nodes.find(n => n.id === id)).filter((n): n is CanvasNode => !!n);
+    if (valid.length === 0) return;
+    if (valid.length === 1) {
+      this.beginMove(valid[0].id, hiddenIds, viewportBounds);
+      return;
+    }
+    this.begin();
+    const idSet = new Set<string>();
+    for (const node of valid) {
+      idSet.add(node.id);
+      if (node.type === "group" && !isGroupCollapsed(node)) {
+        for (const m of getGroupMemberNodes(doc, node as CanvasGroupNode)) idSet.add(m.id);
+      }
+    }
+    this.movingIds = Array.from(idSet);
+    const minX = Math.min(...valid.map(n => n.x));
+    const minY = Math.min(...valid.map(n => n.y));
+    const maxX = Math.max(...valid.map(n => n.x + n.width));
+    const maxY = Math.max(...valid.map(n => n.y + n.height));
+    this.alignment = {
+      id: valid[0].id,
+      desired: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+      appliedX: minX,
+      appliedY: minY,
+      candidates: alignmentCandidates(doc.nodes, new Set([...hiddenIds, ...this.movingIds]))
+        .filter(rect => !viewportBounds || rectsIntersect(rect, viewportBounds)),
+    };
   }
 
   move(dx: number, dy: number, scale?: number, bypass = false): AlignmentGuide[] {
@@ -99,13 +135,13 @@ export class EditingSession {
       const state = this.alignment;
       state.desired.x += dx;
       state.desired.y += dy;
-      const target = this.getDocument().nodes.find(n => n.id === state.id);
-      if (!target) return guides;
       const aligned = scale !== undefined && !bypass
         ? alignRectangle(state.desired, state.candidates, scale)
         : { ...state.desired, guides: [] };
-      dx = aligned.x - target.x;
-      dy = aligned.y - target.y;
+      dx = aligned.x - state.appliedX;
+      dy = aligned.y - state.appliedY;
+      state.appliedX = aligned.x;
+      state.appliedY = aligned.y;
       guides = aligned.guides;
     }
     for (const node of this.getDocument().nodes) {
@@ -142,6 +178,33 @@ export class EditingSession {
         node.styleAttributes = { ...(node.styleAttributes ?? {}), shape: patch.shape };
       }
     }
+    this.commit();
+  }
+
+  updateNodesColor(ids: readonly string[], color: string | null): void {
+    const doc = this.getDocument();
+    const idSet = new Set(ids);
+    const targets = doc.nodes.filter(n => idSet.has(n.id));
+    if (targets.length === 0) return;
+    this.begin();
+    for (const node of targets) {
+      if (color === null) delete node.color;
+      else node.color = color;
+    }
+    this.commit();
+  }
+
+  removeNodes(ids: readonly string[]): void {
+    const doc = this.getDocument();
+    const idSet = new Set(ids);
+    const targets = doc.nodes.filter(n => idSet.has(n.id));
+    if (targets.length === 0) return;
+    this.begin();
+    for (const node of targets) {
+      if (isGroupCollapsed(node)) toggleGroupCollapse(doc, node.id, { pushNeighbors: false });
+    }
+    doc.nodes = doc.nodes.filter(n => !idSet.has(n.id));
+    doc.edges = doc.edges.filter(e => !idSet.has(e.fromNode) && !idSet.has(e.toNode));
     this.commit();
   }
 

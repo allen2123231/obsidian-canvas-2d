@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- UX-001 basic interaction polish (`65` total unit tests passing): safe touch panning across unselected cards/groups with `180ms` long-press direct drag, non-leaking tap-outside inline edit dismissal, group double-tap inline label editing, and toolbar auto-fade during drag/resize/pinch gestures.
+- Detail LOD (`scale ≥ 0.72`) link activation (Option 4B) with underlined inline `[[wikilink]]` tapping, File/Link top-right `↗` badges, and universal toolbar `↗` / `🔗` multi-link popover for File, Link, and Text cards at any zoom level.
+- Figma Band 08 Scheme 1 in-place 7-swatch color strip inside node, multi-select, and edge floating toolbars, plus horizontal swipe shielding to prevent Obsidian Mobile side drawers from opening when swiping over toolbars.
+- Marquee multi-select (`box-select` 4th button in bottom dock) with dashed union highlight and single-Undo batch move (with alignment snap), batch color, and batch delete.
 - V2 tablet interaction implementation: 6 lossless card shapes (`styleAttributes.shape`) with 2×3 picker popover, 4-corner resize, 4-way Lark quick-branch/connect dots, edge selection toolbar with draggable endpoint reconnect, 4-way group expand push-aside with memory pull-back, `r = 16` 3D above-card floating toolbars, persistent header Undo/Redo, and 4s Undo delete toast (`60` total unit tests passing).
 - Lark-style true inline editing for both text cards and group labels on Android tablets, escaping Obsidian Mobile soft-keyboard canvas compression with distance-aware `easeOutQuint` dolly-in centering and 3-step graceful exit.
 - Basic-interaction UI/UX audit (`UX-001`) recorded in `docs/FOLLOW_UP.md`.

@@ -21,15 +21,14 @@
 
 ## UX-001 — V2 Basic Interaction UI/UX Audit (2026-11-30)
 
-- **Status:** Audited against live `InputController.ts` + `Canvas2DView.ts` on Tab S11; awaiting design decisions on high-priority items before implementation.
-- **High Priority (Conflicts & Accidental Triggers):**
-  1. **Single-finger pan accidentally drags unselected cards/groups**: `InputController` currently starts `move` whenever a pointer slides >10px on *any* card/group (`InputController.ts:264-266`). Proposed: unselected drag = safe canvas pan; require tap-to-select (on pointerup) first or short long-press before moving.
-  2. **Tap-outside during inline editing leaks through to canvas gestures**: When `this.editor` is active, tapping outside calls `onBeforeGesture()` to close editing, but the same `pointerdown` still selects another card, pans, or triggers double-tap `fitToView()`. Proposed: consume the tap strictly to finish editing gracefully.
-  3. **Group double-tap asymmetry**: Double-tapping text cards opens inline editing, but double-tapping groups does nothing (`InputController.ts:608`). Proposed: support double-tap on group header / collapsed group to open inline label editing.
-  4. **File/Link accidental navigation when already selected**: Tapping an already-selected file/link card (<10px jitter) navigates away immediately (`InputController.ts:636-650`). Proposed: evaluate close-zoom LOD link activation + explicit toolbar Open button / double-tap vs single-tap.
-- **Medium Priority (Flow Gaps):**
-  5. **Floating toolbar visibility during drag/resize/pinch**: Fade out selection toolbar during active transform/pinch gestures and gently fade back in on release.
-  6. **Quick-branch auto-edit**: Tapping a 4-way Lark blue dot spawns a card without automatically entering inline text editing.
-  7. **Color picker upgrade & Marquee multi-select**: Replace native `Menu` color list with chosen Figma Band 08 scheme (`45:190`); add marquee multi-select tool to `BottomCreationDock`.
-- **User Preference Pending:**
-  8. **Double-tap blank canvas**: Keep `Fit to View` (already on HUD `⊡`) vs spawn new text card at tap point.
+- **Status:** Implemented, unit-tested (`65/65` passing), and verified on Samsung Tab S11 (`192.168.1.23:33607`) on 2026-11-30.
+- **Completed Items:**
+  1. **Safe touch pan + 180ms long-press drag**: Touch sliding across unselected cards/groups safely pans the canvas; pointerup selects cleanly; 180ms hold arms direct drag without lifting. S-Pen and mouse retain immediate direct drag.
+  2. **Tap-outside during inline editing consumed**: Tapping outside an active inline text/group editor finishes editing gracefully and consumes the touch without triggering selection, pan, or double-tap Fit.
+  3. **Group double-tap inline editing**: Double-tapping a group opens inline label editing, matching text card double-tap symmetry.
+  4. **Detail LOD (`scale ≥ 0.72`) link activation + multi-link toolbar entry (Option 4B)**: Below `0.72` (Overview/Compact), card links are locked against accidental jumps and accessible via the toolbar's `↗` (single link) / `🔗` popover (multi-link for File, Link, and Text cards). At `scale ≥ 0.72` (Detail), inline `[[wikilink]]` underlines activate for direct tapping and File/Link cards show a top-right `↗` badge; double-tapping File/Link cards also opens directly.
+  5. **Toolbar auto-fade during transforms**: Floating toolbars fade out (`is-transforming`) during drag, resize, marquee, or pinch gestures and reappear smoothly on release.
+  6. **Color picker Scheme 1 (Figma Band 08 `45:190`)**: Replaced native color `Menu` with an in-place 7-swatch color strip (`[ < ]` + Default + Canvas 1–6) inside single-node, multi-select, and edge toolbars, with drawer-swipe prevention (`touch-action: none` + `touchmove` interception).
+  7. **Marquee multi-select + batch actions**: Added the 4th `box-select` button to `BottomCreationDock`; marquee drag selects multiple cards with a dashed union frame and enables single-Undo batch move (with alignment snap), batch color (Scheme 1), and batch delete (4s Undo toast).
+  8. **Double-tap blank canvas**: Confirmed by user to keep `Fit to View`.
+- **Remaining / Optional**: Auto-edit after 4-way quick-branch tap (UX-001 #6) is already wired in `Canvas2DView.ts`; S-Pen side-button split (blank drag marquee vs selected radial wheel) remains a future polish item.

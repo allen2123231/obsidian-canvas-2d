@@ -1,6 +1,6 @@
 import type { GraphVisibilityState } from "../core/GraphEngine";
 import type { EdgeSide, JsonCanvasDocument, ResizeCorner } from "../core/types";
-import type { Viewport } from "../core/Viewport";
+import { rectsIntersect, type Viewport } from "../core/Viewport";
 import type {
   Canvas2DRenderer,
   RenderInteractionState,
@@ -29,7 +29,7 @@ export interface InputCallbacks {
   onOpenFile: (filePath: string, subpath?: string) => void;
   onOpenExternalUrl: (url: string) => void;
   onFitToView: () => void;
-  onBeforeGesture: () => void;
+  onBeforeGesture: () => boolean | void;
   onBeginEdit: (id: string, mode: "move" | "resize") => void;
   onEditDelta: (id: string, mode: "move" | "resize", dx: number, dy: number, bypassSnap?: boolean, corner?: ResizeCorner) => void;
   onEndEdit: (cancel: boolean) => void;
@@ -38,11 +38,13 @@ export interface InputCallbacks {
   onQuickBranch?: (fromId: string, side: EdgeSide, targetCenter?: { x: number; y: number }) => void;
   onReconnectEdge?: (edgeId: string, end: "from" | "to", targetNodeId: string) => void;
   onPenContext: (id: string | null, x: number, y: number) => void;
+  onMarqueeComplete?: (selectedIds: string[]) => void;
 }
 
 const TAP_MAX_DIST_PX = 10;
 const TAP_MAX_DURATION_MS = 450;
 const DOUBLE_TAP_WINDOW_MS = 300;
+const LONG_PRESS_DRAG_MS = 180;
 const INERTIA_STOP_SPEED = 0.03; // px/ms
 
 export class InputController {
@@ -71,9 +73,12 @@ export class InputController {
   // Double-tap tracking
   private lastBgTapTime = -Infinity;
   private lastNodeTap: { id: string; time: number } | null = null;
+  private longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  public marqueeMode = false;
+  private marqueeOriginWorld: { x: number; y: number } | null = null;
   private gesture: {
     id: string;
-    mode: "move" | "resize" | "connect" | "reconnect";
+    mode: "move" | "resize" | "connect" | "reconnect" | "marquee";
     begun: boolean;
     corner?: ResizeCorner;
     side?: EdgeSide;
@@ -82,11 +87,13 @@ export class InputController {
 
   public interaction: RenderInteractionState = {
     selectedNodeId: null,
+    selectedNodeIds: [],
     selectedEdgeId: null,
     hoveredNodeId: null,
     hoveredWikilink: null,
     hoveredGroupToggleId: null,
     hoveredMindmapHandle: null,
+    isTransforming: false,
   };
 
   constructor(
@@ -125,11 +132,24 @@ export class InputController {
     this.lastAnimTime = 0;
   }
 
+  private clearLongPress(): void {
+    if (this.longPressTimer !== null) {
+      clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
+  }
+
   public cancelGesture(): void {
-    if (this.gesture?.begun && this.gesture.mode !== "connect") this.callbacks.onEndEdit(true);
+    this.clearLongPress();
+    if (this.gesture?.begun && this.gesture.mode !== "connect" && this.gesture.mode !== "marquee") {
+      this.callbacks.onEndEdit(true);
+    }
     this.gesture = null;
+    this.marqueeOriginWorld = null;
+    this.interaction.marqueeRect = null;
     this.interaction.connectionPreview = null;
     this.interaction.alignmentGuides = [];
+    this.interaction.isTransforming = false;
     this.stopInertia();
     this.renderer.markDirty();
   }
@@ -200,7 +220,9 @@ export class InputController {
     // Reject palm contacts throughout stylus editing.
     if (ev.pointerType === "touch" && (this.activePenPointerId !== null ||
         Array.from(this.pointers.values()).some(p => p.pointerType === "pen"))) return;
-    this.callbacks.onBeforeGesture();
+    if (this.callbacks.onBeforeGesture() === true) {
+      return;
+    }
     if (ev.pointerType === "pen" && (ev.button === 2 || (ev.buttons & 2) !== 0)) {
       const pt = this.toLocalCoords(ev);
       const hit = this.hitAt(pt.x, pt.y);
@@ -250,8 +272,20 @@ export class InputController {
     });
 
     if (this.pointers.size === 1) {
+      this.clearLongPress();
       const world = this.viewport.screenToWorld(pt.x, pt.y);
-      const selected = this.callbacks.getDocument().nodes.find(n => n.id === this.interaction.selectedNodeId);
+      if (this.marqueeMode) {
+        this.marqueeOriginWorld = world;
+        this.gesture = { id: "__marquee__", mode: "marquee", begun: false };
+        this.isDragging = false;
+        this.didPinch = false;
+        this.lastMoveTime = now;
+        return;
+      }
+      const multiIds = this.interaction.selectedNodeIds ?? [];
+      const selected = multiIds.length <= 1
+        ? this.callbacks.getDocument().nodes.find(n => n.id === this.interaction.selectedNodeId)
+        : undefined;
       const handle = selected && editingHandles(selected, this.viewport.scale).find(h =>
         Math.hypot(h.x - world.x, h.y - world.y) <= 22 / this.viewport.scale);
       const hit = this.hitAt(pt.x, pt.y);
@@ -262,7 +296,28 @@ export class InputController {
       } else if (hit.type === "edge-endpoint") {
         this.gesture = { id: hit.edge.id, mode: "reconnect", edgeEnd: hit.end, begun: false };
       } else if ("node" in hit) {
-        this.gesture = { id: hit.node.id, mode: "move", begun: false };
+        const isAlreadySelected =
+          hit.node.id === this.interaction.selectedNodeId || multiIds.includes(hit.node.id);
+        const isPrecisionPointer = ev.pointerType === "pen" || ev.pointerType === "mouse";
+        if (isAlreadySelected || isPrecisionPointer) {
+          this.gesture = { id: hit.node.id, mode: "move", begun: false };
+        } else {
+          // UX-001 #1: Touch sliding on an unselected card/group pans the canvas safely.
+          // Holding still for 180ms arms direct drag without lifting the finger.
+          this.gesture = null;
+          const targetId = hit.node.id;
+          const pointerId = ev.pointerId;
+          this.longPressTimer = setTimeout(() => {
+            this.longPressTimer = null;
+            if (this.pointers.size === 1 && this.pointers.has(pointerId) && !this.isDragging && !this.didPinch) {
+              this.interaction.selectedNodeId = targetId;
+              this.interaction.selectedNodeIds = [];
+              this.interaction.selectedEdgeId = null;
+              this.gesture = { id: targetId, mode: "move", begun: false };
+              this.renderer.markDirty();
+            }
+          }, LONG_PRESS_DRAG_MS);
+        }
       } else this.gesture = null;
       this.isDragging = false;
       this.didPinch = false;
@@ -271,12 +326,14 @@ export class InputController {
       this.cancelGesture();
       this.didPinch = true;
       this.isDragging = true;
+      this.interaction.isTransforming = true;
       this.velX = 0;
       this.velY = 0;
       const [p1, p2] = Array.from(this.pointers.values());
       this.prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       this.prevPinchMidX = (p1.x + p2.x) / 2;
       this.prevPinchMidY = (p1.y + p2.y) / 2;
+      this.renderer.markDirty();
     }
   };
 
@@ -307,6 +364,7 @@ export class InputController {
       const totalDist = Math.hypot(pt.x - active.startX, pt.y - active.startY);
 
       if (!this.isDragging && totalDist >= TAP_MAX_DIST_PX) {
+        this.clearLongPress();
         this.isDragging = true;
       }
 
@@ -316,8 +374,17 @@ export class InputController {
           const first = !gesture.begun;
           if (first) {
             gesture.begun = true;
-            if (gesture.mode !== "reconnect") {
-              this.interaction.selectedNodeId = gesture.id;
+            this.interaction.isTransforming = true;
+            if (gesture.mode === "marquee") {
+              this.interaction.selectedNodeId = null;
+              this.interaction.selectedNodeIds = [];
+              this.interaction.selectedEdgeId = null;
+            } else if (gesture.mode !== "reconnect") {
+              const multi = this.interaction.selectedNodeIds ?? [];
+              if (!(gesture.mode === "move" && multi.length > 1 && multi.includes(gesture.id))) {
+                this.interaction.selectedNodeId = gesture.id;
+                this.interaction.selectedNodeIds = [];
+              }
               this.interaction.selectedEdgeId = null;
             }
             this.lastNodeTap = null;
@@ -325,7 +392,15 @@ export class InputController {
               this.callbacks.onBeginEdit(gesture.id, gesture.mode);
             }
           }
-          if (gesture.mode === "connect") {
+          if (gesture.mode === "marquee" && this.marqueeOriginWorld) {
+            const cur = this.viewport.screenToWorld(pt.x, pt.y);
+            this.interaction.marqueeRect = {
+              x: Math.min(this.marqueeOriginWorld.x, cur.x),
+              y: Math.min(this.marqueeOriginWorld.y, cur.y),
+              width: Math.abs(cur.x - this.marqueeOriginWorld.x),
+              height: Math.abs(cur.y - this.marqueeOriginWorld.y),
+            };
+          } else if (gesture.mode === "connect") {
             const world = this.viewport.screenToWorld(pt.x, pt.y);
             this.interaction.connectionPreview = { fromId: gesture.id, fromSide: gesture.side, ...world };
           } else if (gesture.mode === "reconnect") {
@@ -336,7 +411,7 @@ export class InputController {
               const anchorSide = gesture.edgeEnd === "from" ? edge.toSide : edge.fromSide;
               this.interaction.connectionPreview = { fromId: anchorNodeId, fromSide: anchorSide, ...world };
             }
-          } else {
+          } else if (gesture.mode === "move" || gesture.mode === "resize") {
             this.callbacks.onEditDelta(gesture.id, gesture.mode,
               (first ? pt.x - active.startX : dx) / this.viewport.scale,
               (first ? pt.y - active.startY : dy) / this.viewport.scale, ev.altKey, gesture.corner);
@@ -345,6 +420,7 @@ export class InputController {
           this.renderer.markDirty();
           return;
         }
+        this.interaction.isTransforming = true;
         this.viewport.panBy(dx, dy);
         const now = performance.now();
         const dt = Math.max(1, now - this.lastMoveTime);
@@ -389,6 +465,7 @@ export class InputController {
     const active = this.pointers.get(ev.pointerId);
     if (!active) return;
 
+    this.clearLongPress();
     const pt = this.toLocalCoords(ev);
     const elapsed = performance.now() - active.downTime;
     const totalDist = Math.hypot(pt.x - active.startX, pt.y - active.startY);
@@ -397,6 +474,33 @@ export class InputController {
 
     if (this.gesture?.begun) {
       const gesture = this.gesture;
+      if (gesture.mode === "marquee") {
+        const rect = this.interaction.marqueeRect;
+        let selectedIds: string[] = [];
+        if (ev.type === "pointerup" && rect && (rect.width > 4 || rect.height > 4)) {
+          const hidden = this.callbacks.getVisibility().hiddenNodeIds;
+          const visible = this.callbacks.getDocument().nodes.filter(n => !hidden.has(n.id) && rectsIntersect(n, rect));
+          const cards = visible.filter(n => n.type !== "group");
+          const chosen = cards.length > 0 ? cards : visible;
+          selectedIds = chosen.map(n => n.id);
+          if (selectedIds.length === 1) {
+            this.interaction.selectedNodeId = selectedIds[0];
+            this.interaction.selectedNodeIds = [];
+          } else if (selectedIds.length > 1) {
+            this.interaction.selectedNodeId = null;
+            this.interaction.selectedNodeIds = selectedIds;
+          }
+        }
+        this.marqueeOriginWorld = null;
+        this.interaction.marqueeRect = null;
+        this.marqueeMode = false;
+        this.gesture = null;
+        this.interaction.isTransforming = false;
+        this.stopInertia();
+        this.callbacks.onMarqueeComplete?.(selectedIds);
+        this.renderer.markDirty();
+        return;
+      }
       if (gesture.mode === "connect" || gesture.mode === "reconnect") {
         const world = this.viewport.screenToWorld(pt.x, pt.y);
         const nodes = this.callbacks.getDocument().nodes;
@@ -420,6 +524,7 @@ export class InputController {
       this.gesture = null;
       this.interaction.connectionPreview = null;
       this.interaction.alignmentGuides = [];
+      this.interaction.isTransforming = false;
       this.stopInertia();
       this.renderer.markDirty();
       return;
@@ -460,11 +565,15 @@ export class InputController {
       remaining.startX = remaining.x;
       remaining.startY = remaining.y;
     } else if (this.pointers.size === 0) {
+      this.interaction.isTransforming = false;
       // If pointer paused > 80ms before lifting, cancel inertia
       if (performance.now() - this.lastMoveTime > 80) {
         this.stopInertia();
+        this.renderer.markDirty();
       } else if (Math.hypot(this.velX, this.velY) >= INERTIA_STOP_SPEED) {
         this.lastAnimTime = performance.now();
+        this.renderer.markDirty();
+      } else {
         this.renderer.markDirty();
       }
     }
@@ -498,7 +607,9 @@ export class InputController {
     ev.preventDefault();
     // Pen side-button already opens its menu on pointerdown.
     if ((ev as PointerEvent).pointerType === "pen") return;
-    this.callbacks.onBeforeGesture();
+    if (this.callbacks.onBeforeGesture() === true) {
+      return;
+    }
     const pt = this.toLocalCoords(ev);
     const hit = this.hitAt(pt.x, pt.y);
     const id = "node" in hit ? hit.node.id : null;
@@ -537,6 +648,8 @@ export class InputController {
 
     const nextNodeId =
       hit.type === "wikilink" ||
+      hit.type === "file-open" ||
+      hit.type === "link-open" ||
       hit.type === "file" ||
       hit.type === "link" ||
       hit.type === "node" ||
@@ -581,8 +694,8 @@ export class InputController {
       this.interaction.hoveredMindmapHandle = nextMindmapHandle;
       this.canvas.style.cursor =
         hit.type === "wikilink" ||
-        hit.type === "file" ||
-        hit.type === "link" ||
+        hit.type === "file-open" ||
+        hit.type === "link-open" ||
         hit.type === "group-toggle" ||
         hit.type === "mindmap-toggle"
           ? "pointer"
@@ -605,14 +718,56 @@ export class InputController {
 
     const nowTap = performance.now();
     if (hit.type !== "background") this.lastBgTapTime = -Infinity;
-    if ("node" in hit && hit.node.type === "text") {
+
+    // Close-zoom LOD open badge on File / Link cards: single tap opens immediately
+    if (hit.type === "file-open") {
+      this.lastNodeTap = null;
+      this.interaction.selectedNodeId = hit.node.id;
+      this.interaction.selectedEdgeId = null;
+      this.renderer.markDirty();
+      this.callbacks.onOpenFile(hit.file, hit.subpath);
+      return;
+    }
+    if (hit.type === "link-open") {
+      this.lastNodeTap = null;
+      this.interaction.selectedNodeId = hit.node.id;
+      this.interaction.selectedEdgeId = null;
+      this.renderer.markDirty();
+      this.callbacks.onOpenExternalUrl(hit.url);
+      return;
+    }
+
+    // Close-zoom LOD wikilink inside Text card (Option 4B): single tap opens directly
+    if (hit.type === "wikilink") {
+      this.lastNodeTap = null;
+      this.interaction.selectedNodeId = hit.node.id;
+      this.interaction.selectedEdgeId = null;
+      this.renderer.markDirty();
+      this.callbacks.onOpenWikilink(hit.target);
+      return;
+    }
+
+    // Double-tap primary action symmetry: Text -> inline edit, Group -> inline label edit, File/Link -> open
+    if ("node" in hit) {
       if (this.lastNodeTap?.id === hit.node.id && nowTap - this.lastNodeTap.time <= DOUBLE_TAP_WINDOW_MS) {
         this.lastNodeTap = null;
-        this.callbacks.onEditText(hit.node.id);
-        return;
+        if (hit.node.type === "text" || hit.node.type === "group") {
+          this.callbacks.onEditText(hit.node.id);
+          return;
+        }
+        if (hit.type === "file") {
+          this.callbacks.onOpenFile(hit.file, hit.subpath);
+          return;
+        }
+        if (hit.type === "link") {
+          this.callbacks.onOpenExternalUrl(hit.url);
+          return;
+        }
       }
       this.lastNodeTap = { id: hit.node.id, time: nowTap };
-    } else this.lastNodeTap = null;
+    } else {
+      this.lastNodeTap = null;
+    }
 
     if (hit.type === "group-toggle") {
       this.interaction.selectedNodeId = null;
@@ -626,31 +781,10 @@ export class InputController {
       return;
     }
 
-    if (hit.type === "wikilink") {
+    // Single tap on File / Link / Text / Group body: always selects safely (never accidentally navigates)
+    if (hit.type === "file" || hit.type === "link" || hit.type === "node" || hit.type === "group") {
       this.interaction.selectedNodeId = hit.node.id;
-      this.renderer.markDirty();
-      this.callbacks.onOpenWikilink(hit.target);
-      return;
-    }
-
-    if (hit.type === "file") {
-      const alreadySelected = this.interaction.selectedNodeId === hit.node.id;
-      this.interaction.selectedNodeId = hit.node.id;
-      this.renderer.markDirty();
-      if (alreadySelected) this.callbacks.onOpenFile(hit.file, hit.subpath);
-      return;
-    }
-
-    if (hit.type === "link") {
-      const alreadySelected = this.interaction.selectedNodeId === hit.node.id;
-      this.interaction.selectedNodeId = hit.node.id;
-      this.renderer.markDirty();
-      if (alreadySelected) this.callbacks.onOpenExternalUrl(hit.url);
-      return;
-    }
-
-    if (hit.type === "node" || hit.type === "group") {
-      this.interaction.selectedNodeId = hit.node.id;
+      this.interaction.selectedNodeIds = [];
       this.interaction.selectedEdgeId = null;
       this.renderer.markDirty();
       return;
@@ -658,6 +792,7 @@ export class InputController {
 
     if (hit.type === "edge") {
       this.interaction.selectedNodeId = null;
+      this.interaction.selectedNodeIds = [];
       this.interaction.selectedEdgeId = hit.edge.id;
       this.renderer.markDirty();
       return;
@@ -666,6 +801,7 @@ export class InputController {
     // Background tap: clear selection; double-tap fits entire canvas to view
     const now = performance.now();
     this.interaction.selectedNodeId = null;
+    this.interaction.selectedNodeIds = [];
     this.interaction.selectedEdgeId = null;
     if (now - this.lastBgTapTime <= DOUBLE_TAP_WINDOW_MS) {
       this.lastBgTapTime = -Infinity;

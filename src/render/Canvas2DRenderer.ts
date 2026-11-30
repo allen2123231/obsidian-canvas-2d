@@ -34,6 +34,8 @@ import {
   type ThemePalette,
 } from "./ThemePalette";
 
+export const LINK_INTERACTION_MIN_SCALE = 0.72;
+
 export type HitTarget =
   | { type: "group-toggle"; groupId: string }
   | { type: "mindmap-toggle"; nodeId: string; side: EdgeSide }
@@ -44,6 +46,8 @@ export type HitTarget =
       display: string;
       box: WikilinkHitBox;
     }
+  | { type: "file-open"; node: CanvasFileNode; file: string; subpath?: string }
+  | { type: "link-open"; node: CanvasLinkNode; url: string }
   | { type: "file"; node: CanvasFileNode; file: string; subpath?: string }
   | { type: "link"; node: CanvasLinkNode; url: string }
   | { type: "node"; node: CanvasNode }
@@ -54,6 +58,7 @@ export type HitTarget =
 
 export interface RenderInteractionState {
   selectedNodeId: string | null;
+  selectedNodeIds?: string[];
   selectedEdgeId?: string | null;
   hoveredNodeId: string | null;
   hoveredWikilink: { nodeId: string; target: string; x: number; y: number; width: number; height: number } | null;
@@ -62,6 +67,7 @@ export interface RenderInteractionState {
   connectionPreview?: { fromId: string; fromSide?: EdgeSide; x: number; y: number } | null;
   alignmentGuides?: AlignmentGuide[];
   marqueeRect?: WorldRect | null;
+  isTransforming?: boolean;
 }
 
 export interface FrameStats {
@@ -71,7 +77,7 @@ export interface FrameStats {
 }
 
 const OVERVIEW_THRESHOLD = 0.45;
-const COMPACT_THRESHOLD = 0.8;
+const COMPACT_THRESHOLD = 0.72;
 const CULL_MARGIN_WORLD = 140;
 
 export class Canvas2DRenderer {
@@ -253,6 +259,9 @@ export class Canvas2DRenderer {
     this.groupToggleRects.clear();
     this.groupHeaderRects.clear();
 
+    const multiSet = new Set(interaction.selectedNodeIds ?? []);
+    const isNodeSelected = (id: string) => interaction.selectedNodeId === id || multiSet.has(id);
+
     // Layer 2: Groups (with animated height & contextual collapse toggle)
     for (const group of groups) {
       const renderH = animations.getAnimatedGroupHeight(group.id, group.height);
@@ -265,7 +274,7 @@ export class Canvas2DRenderer {
       if (!rectsIntersect(visibleRect, groupRect)) continue;
       visibleNodes++;
       const showGroupToggle =
-        interaction.selectedNodeId === group.id ||
+        isNodeSelected(group.id) ||
         interaction.hoveredNodeId === group.id ||
         interaction.hoveredGroupToggleId === group.id;
       this.drawGroup(
@@ -273,7 +282,7 @@ export class Canvas2DRenderer {
         group,
         renderH,
         viewport.scale,
-        interaction.selectedNodeId === group.id,
+        isNodeSelected(group.id),
         showGroupToggle,
         interaction.hoveredGroupToggleId === group.id,
       );
@@ -320,11 +329,12 @@ export class Canvas2DRenderer {
         ctx,
         card,
         lodTier,
-        interaction.selectedNodeId === card.id,
+        isNodeSelected(card.id),
         interaction.hoveredNodeId === card.id,
         interaction.hoveredWikilink?.nodeId === card.id
           ? interaction.hoveredWikilink
           : null,
+        viewport.scale >= LINK_INTERACTION_MIN_SCALE,
       );
       if (alpha < 0.99) {
         ctx.restore();
@@ -406,6 +416,26 @@ export class Canvas2DRenderer {
         ctx.stroke();
         const angle = Math.atan2(preview.y - startPt.y, preview.x - startPt.x);
         drawArrowhead(ctx, preview.x, preview.y, angle, 9 * unit, this.palette.accent);
+        ctx.restore();
+      }
+    }
+    if (multiSet.size >= 2) {
+      const selectedNodes = doc.nodes.filter(n => multiSet.has(n.id) && !visibility.hiddenNodeIds.has(n.id));
+      if (selectedNodes.length >= 2) {
+        const pad = 10 / Math.max(0.2, viewport.scale);
+        const minX = Math.min(...selectedNodes.map(n => n.x)) - pad;
+        const minY = Math.min(...selectedNodes.map(n => n.y)) - pad;
+        const maxX = Math.max(...selectedNodes.map(n => n.x + n.width)) + pad;
+        const maxY = Math.max(...selectedNodes.map(n => n.y + n.height)) + pad;
+        const unit = 1 / Math.max(0.05, viewport.scale);
+        ctx.save();
+        drawRoundedRectPath(ctx, minX, minY, maxX - minX, maxY - minY, 12 * unit);
+        ctx.fillStyle = withAlpha(this.palette.accent, 0.04);
+        ctx.fill();
+        ctx.strokeStyle = withAlpha(this.palette.accent, 0.55);
+        ctx.lineWidth = 1.2 * unit;
+        ctx.setLineDash([6 * unit, 4 * unit]);
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -498,6 +528,22 @@ export class Canvas2DRenderer {
 
       if (node.type === "file") {
         const fileNode = node as CanvasFileNode;
+        if (scale >= LINK_INTERACTION_MIN_SCALE) {
+          const badge = getCardOpenBadgeRect(fileNode);
+          if (
+            worldX >= badge.x - 6 &&
+            worldX <= badge.x + badge.width + 6 &&
+            worldY >= badge.y - 6 &&
+            worldY <= badge.y + badge.height + 6
+          ) {
+            return {
+              type: "file-open",
+              node: fileNode,
+              file: fileNode.file,
+              subpath: fileNode.subpath,
+            };
+          }
+        }
         return {
           type: "file",
           node: fileNode,
@@ -508,6 +554,21 @@ export class Canvas2DRenderer {
 
       if (node.type === "link") {
         const linkNode = node as CanvasLinkNode;
+        if (scale >= LINK_INTERACTION_MIN_SCALE) {
+          const badge = getCardOpenBadgeRect(linkNode);
+          if (
+            worldX >= badge.x - 6 &&
+            worldX <= badge.x + badge.width + 6 &&
+            worldY >= badge.y - 6 &&
+            worldY <= badge.y + badge.height + 6
+          ) {
+            return {
+              type: "link-open",
+              node: linkNode,
+              url: linkNode.url,
+            };
+          }
+        }
         return {
           type: "link",
           node: linkNode,
@@ -517,7 +578,8 @@ export class Canvas2DRenderer {
 
       if (node.type === "text") {
         const textNode = node as CanvasTextNode;
-        const canHitWikilink = scale >= lodOverviewThreshold;
+        // Option 4B: Text card links are only interactive at close-zoom LOD (>= 0.85)
+        const canHitWikilink = scale >= LINK_INTERACTION_MIN_SCALE;
         if (canHitWikilink) {
           const layout = this.getTextLayout(textNode);
           const localX = worldX - textNode.x;
@@ -998,6 +1060,7 @@ export class Canvas2DRenderer {
     isSelected: boolean,
     isHovered: boolean,
     hoveredWikilink: { x: number; y: number; width: number; height: number } | null,
+    linksInteractive: boolean,
   ): void {
     const accent = resolveCanvasColor(node.color, this.palette);
     const shape = getNodeShape(node);
@@ -1074,11 +1137,12 @@ export class Canvas2DRenderer {
         shape !== "default" ? "overview" : lodTier,
         accent,
         hoveredWikilink,
+        linksInteractive,
       );
     } else if (node.type === "file") {
-      this.drawFileCardContent(ctx, node as CanvasFileNode, lodTier);
+      this.drawFileCardContent(ctx, node as CanvasFileNode, lodTier, linksInteractive);
     } else if (node.type === "link") {
-      this.drawLinkCardContent(ctx, node as CanvasLinkNode, lodTier);
+      this.drawLinkCardContent(ctx, node as CanvasLinkNode, lodTier, linksInteractive);
     }
 
     ctx.restore();
@@ -1090,6 +1154,7 @@ export class Canvas2DRenderer {
     lodTier: "overview" | "compact" | "detail",
     accent: string | null,
     hoveredWikilink: { x: number; y: number; width: number; height: number } | null,
+    linksInteractive: boolean,
   ): void {
     const layout = this.getTextLayout(node);
 
@@ -1183,27 +1248,39 @@ export class Canvas2DRenderer {
           ctx.fillText(run.text, rx + 4, baselineY);
         } else if (run.kind === "wikilink") {
           const isLinkHovered =
+            linksInteractive &&
             hoveredWikilink !== null &&
             Math.abs(hoveredWikilink.x - (run.x - 2)) < 4 &&
             Math.abs(hoveredWikilink.y - line.y) < 4;
 
-          drawRoundedRectPath(
-            ctx,
-            rx - 3,
-            lineTop + 1.5,
-            run.width + 6,
-            line.height - 3,
-            5,
-          );
-          ctx.fillStyle = withAlpha(
-            this.palette.linkColor,
-            isLinkHovered ? 0.24 : 0.1,
-          );
-          ctx.fill();
+          if (linksInteractive) {
+            drawRoundedRectPath(
+              ctx,
+              rx - 3,
+              lineTop + 1.5,
+              run.width + 6,
+              line.height - 3,
+              5,
+            );
+            ctx.fillStyle = withAlpha(
+              this.palette.linkColor,
+              isLinkHovered ? 0.24 : 0.12,
+            );
+            ctx.fill();
+          }
 
           ctx.font = run.font;
           ctx.fillStyle = this.palette.linkColor;
           ctx.fillText(run.text, rx, baselineY);
+
+          if (linksInteractive) {
+            ctx.beginPath();
+            ctx.moveTo(rx, baselineY + 2.5);
+            ctx.lineTo(rx + run.width, baselineY + 2.5);
+            ctx.strokeStyle = withAlpha(this.palette.linkColor, isLinkHovered ? 0.9 : 0.55);
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
         } else {
           ctx.font = run.font;
           ctx.fillStyle = line.isHeading
@@ -1219,6 +1296,7 @@ export class Canvas2DRenderer {
     ctx: CanvasRenderingContext2D,
     node: CanvasFileNode,
     lodTier: "overview" | "compact" | "detail",
+    linksInteractive: boolean,
   ): void {
     const fileName = node.file.split("/").pop() ?? node.file;
     const baseName = fileName.replace(/\.md$/i, "");
@@ -1236,10 +1314,11 @@ export class Canvas2DRenderer {
       return;
     }
 
+    const rightReserve = linksInteractive ? 54 : 32;
     ctx.font = `600 15px ${this.palette.fontSans}`;
     ctx.fillStyle = this.palette.linkColor;
     ctx.fillText(
-      truncateText(ctx, `📄 ${baseName}`, node.width - 32),
+      truncateText(ctx, `📄 ${baseName}`, node.width - rightReserve),
       node.x + 16,
       node.y + 34,
     );
@@ -1251,21 +1330,56 @@ export class Canvas2DRenderer {
       node.x + 16,
       node.y + 58,
     );
+
+    if (linksInteractive) {
+      this.drawCardOpenBadge(ctx, node);
+    }
   }
 
   private drawLinkCardContent(
     ctx: CanvasRenderingContext2D,
     node: CanvasLinkNode,
     lodTier: "overview" | "compact" | "detail",
+    linksInteractive: boolean,
   ): void {
+    const rightReserve = linksInteractive && lodTier !== "overview" ? 54 : 32;
     ctx.font = `600 ${lodTier === "overview" ? 16 : 14}px ${this.palette.fontSans}`;
     ctx.fillStyle = this.palette.linkColor;
     ctx.fillText(
-      truncateText(ctx, `🔗 ${node.url}`, node.width - 32),
+      truncateText(ctx, `🔗 ${node.url}`, node.width - rightReserve),
       node.x + 16,
       node.y + (lodTier === "overview" ? node.height / 2 + 5 : 34),
     );
+
+    if (linksInteractive && lodTier !== "overview") {
+      this.drawCardOpenBadge(ctx, node);
+    }
   }
+
+  private drawCardOpenBadge(ctx: CanvasRenderingContext2D, node: CanvasNode): void {
+    const badge = getCardOpenBadgeRect(node);
+    drawRoundedRectPath(ctx, badge.x, badge.y, badge.width, badge.height, 8);
+    ctx.fillStyle = withAlpha(this.palette.accent, 0.16);
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = withAlpha(this.palette.accent, 0.55);
+    ctx.stroke();
+
+    ctx.font = `600 13px ${this.palette.fontSans}`;
+    ctx.fillStyle = this.palette.linkColor;
+    ctx.fillText("↗", badge.x + 10, badge.y + 18);
+  }
+}
+
+function getCardOpenBadgeRect(node: CanvasNode): WorldRect {
+  const width = 30;
+  const height = 26;
+  return {
+    x: node.x + Math.max(10, node.width - width - 10),
+    y: node.y + 10,
+    width,
+    height,
+  };
 }
 
 function pointInRect(x: number, y: number, rect: WorldRect): boolean {

@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-30 — Session 14: UX-001 Basic Interaction Polish, Band 08 Scheme 1 Color Strip & Marquee Multi-Select
+
+- Completed the UX-001 basic interaction refinement pass and verified live on Samsung Galaxy Tab S11 (`192.168.1.23:40069` & `:33607`), expanding test coverage to **65/65 passing tests** across 10 test files (typecheck & production build green):
+  - **Safe Touch Pan + 180ms Long-Press Drag (`src/input/InputController.ts`)**: Touch sliding on unselected cards/groups pans the canvas safely; pointerup commits selection cleanly; holding 180ms arms direct drag without lifting. S-Pen and mouse preserve immediate drag.
+  - **Non-Leaking Tap-Outside & Group Double-Tap Symmetry**: Tapping outside an active inline editor finishes editing gracefully and consumes the touch; double-tapping groups now opens inline label editing symmetrically with text cards.
+  - **Detail LOD (`scale ≥ 0.72`) Link Interaction (Option 4B) + Toolbar `↗ / 🔗` Entry (`src/render/Canvas2DRenderer.ts`, `src/view/Canvas2DView.ts`)**: Aligned `COMPACT_THRESHOLD` and `LINK_INTERACTION_MIN_SCALE` at `0.72` so Overview/Compact lock card links against accidental jumps while Detail (`≥ 0.72`) activates underlined inline `[[wikilink]]` tapping and File/Link top-right `↗` badges. Added toolbar `↗` (1 link) / `🔗` multi-link popover for File, Link, and multi-link Text cards at any zoom.
+  - **Color Picker Scheme 1 (Figma Band 08 `45:190`) & Drawer-Swipe Shield (`src/view/Canvas2DView.ts`, `styles.css`)**: Replaced native color menus on node, multi-select, and edge toolbars with an in-place 7-swatch color strip (`[ < ]` + Default + Canvas 1–6). Blocked horizontal swipe bubbling (`touch-action: none` + `touchmove` interception) so swiping across floating bars or color swatches never triggers Obsidian Mobile's left/right drawers.
+  - **Transform Auto-Fade & Marquee Multi-Select (`src/core/EditingSession.ts`, `src/input/InputController.ts`, `src/render/Canvas2DRenderer.ts`, `src/view/Canvas2DView.ts`)**: Toolbars auto-fade (`is-transforming`) during drag/resize/marquee/pinch. Added the 4th `box-select` button to `BottomCreationDock` with single-Undo `beginMoveMany`, `updateNodesColor`, and `removeNodes`. Double-tap blank canvas remains `Fit to View`.
+
+---
+
 ## 2026-11-30 — Session 13: V2 Tablet Implementation, Lark Inline Editing, Cinematic Camera Transitions & UX Audit
 
 - Implemented the finalized V2 tablet interaction spec across core, renderer, input, and view layers (`60/60` unit tests passing, 10 test files, typecheck & production build green):
