@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-11-30 — Session 11: Figma 1:1 Design System, Tab S11 Runtime Screens & Interaction Matrix
+
+- Created an editable Figma Design file **[Canvas 2D Pro — V1 Nord Frost (Tablet)](https://www.figma.com/design/D56U3yJYnL8b54BsvQXc12)** (`fileKey: D56U3yJYnL8b54BsvQXc12`, plan: `team::1278922493345961026`) via Figma MCP (`figma-create-new-file`, `figma-use`, `figma-generate-library`, `figma-generate-design`).
+- **Page 1 (`01 · Foundations & Tokens`, `0:1`)**: Built `Primitives` (19 hidden color vars), `Semantic` (19 aliased color vars with explicit scopes and CSS `var(--...)` code syntax), `Metrics` (11 radius/spacing/size vars), 6 Text Styles (`Noto Sans TC`, `Geist`, `JetBrains Mono`), and a Foundations Specimen Board (`2:60`). Aligned `color/bg/canvas` to the actual Tab S11 runtime background `#2E3440`.
+- **Page 2 (`02 · Components & Variants`, `1:2`)**: Built variable-bound component sets and components: `FrostControlButton` (`3:13`), `SpatialCard` (`3:60`), `GroupContainer` (`3:87`, with `STRETCH` constraints for resizing), `TabletHUD` (`3:88`), `EdgeLabelPill` (`3:99`), plus Phase 3 runtime components `BottomCreationDock` (`13:6`), `SelectionActionBar` (`13:25`), `SelectionHandle` (`13:44`), and `RuntimeCard` (`13:60`).
+- **Page 3 (`03 · Tablet Screens (Tab S11)`, `1:3`)**: Connected to Tab S11 Ultra over wireless ADB (`192.168.1.23:36613`), launched Obsidian, captured the live Phase 3 screen, and cross-referenced `.stitch/designs/mcp-toolkit-tab-s11-runtime.png` and `.stitch/designs/phase3-runtime-specimens.png`. Rebuilt 3 editable `1691×1056` Tab S11 screens (`14:242` Overview full board, `14:437` Phase 3 live selection/editing, `14:631` Collapsed iOS Stack & 3-Tier LOD) with exact Android 16 status bar, Obsidian tab/view headers, dual-tier bottom toolbar, selection handles, and solid triangular arrowheads on all Bezier edges.
+- **Page 4 (`04 · Interaction States & Flows`, `18:2`, board `18:3`)**: Added a 6-swimlane interaction state matrix mapping every implemented component and user interaction across Phase 1–3 (`Spatial Card` 5-state lifecycle including `6px` alignment snap & inline editor, `GroupContainer` expand/reveal/collapse stack, `Mindmap` collapse orb & drag-to-connect, `BottomCreationDock` + `SelectionActionBar` + `EditingSession` Undo/Redo, Viewport gestures + HUD `:active` + 3-Tier LOD, and S-Pen hardware split + Context Menu + Native Canvas toggle).
+- Verified every page and screen visually via Figma MCP `get_screenshot` after targeted layout/contrast/arrowhead fixes. No plugin runtime code changed; documentation handoff pushed to `feat/p3-editing-spen`.
+
+---
+
 ## 2026-11-30 — Session 10: GitHub Phase 3 Handoff Snapshot
 
 - User requested uploading the updates to GitHub. Prepared the current `feat/p3-editing-spen` snapshot for a Conventional Commit and push to `origin`; publication is to the feature branch, not a main-branch merge or release.
