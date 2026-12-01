@@ -11,6 +11,7 @@
 - Found that version-bump skipped a new release when its minimum Obsidian version already existed in the map. Changed registration to use the target release key and added isolated same-minimum/changed-minimum script regressions. Source suite now contains 113 tests across 15 files; final release gates and GitHub results are recorded in the closeout below.
 - Preserve the existing dated Tab S11 fixture acceptance and distinguish it from later source review fixes. No new tablet deployment or physical acceptance is claimed. PERF-001 stays deferred; custom format/independent mode/article editing remain v0.4.0/v0.5.0 plans.
 - Included the user's prior planning and TickTick organization documentation in this branch so the accepted direction survives merge. No future runtime functionality is claimed.
+- Closeout completed: PR #7 merged (`88b843c`), Issue #4 and milestone 3 closed, tag/release `0.3.0` published. PR/main/release CI passed; all three downloaded assets matched production/tagged content. Hashes, run links and device limits are in [RELEASE-0.3.0.md](RELEASE-0.3.0.md). TickTick v0.3.0 and REL-001 completed. A small documentation-only main follow-up records the observed result; no runtime changed after the release tag.
 
 ---
 

@@ -23,7 +23,7 @@ An Obsidian board editor with its own HTML5 2D engine, designed for tablets (Sam
 - **Future versions (unassigned)**: Existing freehand InkLayer, additional side-button workflows and performance work; PERF-001 remains deferred
 
 ## Installation (via Obsidian BRAT)
-Install via [BRAT](https://github.com/TfTHacker/obsidian42-brat) using `allen2123231/obsidian-canvas-2d` once the [0.3.0 release](https://github.com/allen2123231/obsidian-canvas-2d/releases/tag/0.3.0) is published. Manual installation uses the release's `main.js`, `manifest.json` and `styles.css` in the vault's `.obsidian/plugins/obsidian-canvas-2d/` directory. Community-plugin-directory submission is separate future work.
+Install the published [0.3.0 release](https://github.com/allen2123231/obsidian-canvas-2d/releases/tag/0.3.0) via [BRAT](https://github.com/TfTHacker/obsidian42-brat) using `allen2123231/obsidian-canvas-2d`. Manual installation uses the release's `main.js`, `manifest.json` and `styles.css` in the vault's `.obsidian/plugins/obsidian-canvas-2d/` directory. Community-plugin-directory submission is separate future work. See [release verification](docs/RELEASE-0.3.0.md).
 
 ## Development Quickstart
 See [docs/HANDOFF.md](docs/HANDOFF.md) for full cross-machine setup and ADB deployment instructions, or [AGENTS.md](AGENTS.md) for AI-assisted workflow guidelines.
