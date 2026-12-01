@@ -5,6 +5,32 @@
 
 ---
 
+## 2026-12-01 — v0.4.0 Shared Board History
+
+- Added one board session per open `.llc2d` vault file. Tabs refresh on committed edits and share Undo/Redo and a serialized save queue. A text edit or drag owns its transaction until completion or cancellation. Last close flushes pending changes and attempts recovery if the disk revision diverged.
+- Windows Obsidian isolated-vault host testing passed cross-tab edit, Undo/Redo, protection while another editor is active, history retention after one tab closes and disk persistence with Canvas core disabled. Unit regressions cover clean external reload in both tabs and preservation of the recovery path after a dirty external change.
+- ADB connected to Tab S11 (SM-X930). Copied the build and fixture only into isolated vault `Documents/Canvas2D-P4-QA`. Local and tablet plugin bundle SHA-256 match (`15869b22aa30d81ae88ab6b124ea5e17cba55639b140b8003e60dacb453cd5dc`). The user opened the vault. With Canvas core disabled and this plugin as the sole community plugin, Android host API checks passed new/open, Undo/Redo, disk save, non-destructive Canvas import/export. Manual IME and S-Pen checks plus restart verification remain pending.
+- 119 tests across 16 files, typecheck and production build passed.
+- QA-001 completed within the isolated-vault scope. The user confirmed the S-Pen menu with side-button hold and tip tap. Hover-only press generated a native button signal without a distinguishable WebView event. Android restart restored the physical Chinese text, card position, and document ID. Device evidence is in [QA-001-20261201.md](QA-001-20261201.md).
+
+---
+
+## 2026-12-01 — v0.4.0 Primary Extension Rename
+
+- The user selected `.llc2d` for version 1. New boards, Canvas imports and recovery copies use the new suffix. Earlier `.c2d` development files can be renamed because the content schema is unchanged. Restored views reject unsupported suffixes before loading or saving data.
+- Windows isolated vault verified the direct file association with Canvas core disabled, opening a renamed board without altering its bytes, and creating new, imported and recovery boards. Updated the format specification, roadmap and TickTick. Typecheck, production build and 118 tests passed.
+
+---
+
+## 2026-12-01 — Session 24: v0.4.0 Independent Board Implementation
+
+- Started v0.4.0 on `feat/p4-independent-boards`. Selected `.c2d` with a versioned identity envelope and the existing graph codec. A single graph models logic shapes and content cards. Import/export create separate sibling files and the export report lists viewer limitations and referenced assets. Its collection action preserves direct vault-relative references, verified on the Windows host.
+- Added atomic revision checking, automatic recovery on close when saving fails, and flushing on plugin disable. Windows Obsidian 1.15.1 used an isolated profile with Canvas core disabled and Canvas 2D Pro as the only community plugin. Host API checks covered create/open/import/export, Undo/Redo, source retention, restart/tab restore, stale save rejection, recovery and disable/re-enable. A smoke test caught pending edits lost on disable before the close flush was added. Rechecked successfully after the fix.
+- Scope remaining: shared Undo state for simultaneously open views and Tab S11 physical checks. ADB listed no attached tablet. No claim of physical input acceptance or stable 120fps.
+- Gates: 117 tests across 16 files, TypeScript, production build and whitespace checks.
+
+---
+
 ## 2026-12-01 — Session 23: v0.3.0 Release Closeout
 
 - User requested completing v0.3.0, including the remaining REL-001 PR/merge/Issue #4 closeout and version publication. Prepared version 0.3.0 across package, lockfile, manifest and versions map, dated the release changelog and refreshed installation/release instructions.

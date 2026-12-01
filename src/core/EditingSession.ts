@@ -24,6 +24,7 @@ export class EditingSession {
 
   get canUndo(): boolean { return this.past.length > 0; }
   get canRedo(): boolean { return this.future.length > 0; }
+  get inTransaction(): boolean { return this.before !== null; }
 
   reset(): void {
     this.past = [];
