@@ -1,7 +1,7 @@
 {
   "id": "obsidian-canvas-2d",
   "name": "Canvas 2D Pro",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "1.6.0",
   "description": "Tablet-first 2D Canvas editor with card editing, alignment snapping, collapsible groups, mindmap overview, Undo/Redo and S-Pen interactions.",
   "author": "allen2123231",

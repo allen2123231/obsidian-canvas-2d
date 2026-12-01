@@ -1,6 +1,8 @@
 import { Menu, Notice, setIcon, SuggestModal, TextFileView, TFile, WorkspaceLeaf } from "obsidian";
+import { BoardDocumentSession } from "../core/BoardDocumentSession";
 import { EditingSession } from "../core/EditingSession";
 import { CanvasDataStore } from "../core/CanvasDataStore";
+import { BOARD_EXTENSION, PrimaryBoard } from "../core/PrimaryBoard";
 import {
   computeGraphVisibility,
   toggleGroupCollapse,
@@ -25,7 +27,15 @@ export const CANVAS_2D_VIEW_TYPE = "canvas-2d-view";
  */
 export class Canvas2DView extends TextFileView {
   private plugin: Canvas2DPlugin;
-  private store: CanvasDataStore = new CanvasDataStore();
+  private legacyStore = new CanvasDataStore();
+  private session: BoardDocumentSession | null = null;
+  private sessionFile: TFile | null = null;
+  private unsubscribeBoard: (() => void) | null = null;
+  private editingGesture = false;
+  private get store(): CanvasDataStore { return this.session?.board.store ?? this.legacyStore; }
+  private get board(): PrimaryBoard | null { return this.session?.board ?? null; }
+  private get edits(): EditingSession { return this.session?.edits ?? this.legacyEdits; }
+  private nativeActionEl: HTMLElement | null = null;
   private viewport: Viewport = new Viewport();
   private inkLayer = new ReservedInkLayer();
   private animations = new AnimationEngine();
@@ -73,7 +83,10 @@ export class Canvas2DView extends TextFileView {
   private lastToolbarTargetKey = "";
   private undoToast: HTMLDivElement | null = null;
   private undoToastTimer: number | null = null;
-  private edits = new EditingSession(() => this.store.getDocument(), () => this.documentChanged());
+  private legacyEdits = new EditingSession(() => this.legacyStore.getDocument(), () => {
+    this.documentChanged();
+    this.requestSave();
+  });
 
   constructor(leaf: WorkspaceLeaf, plugin: Canvas2DPlugin) {
     super(leaf);
@@ -84,12 +97,20 @@ export class Canvas2DView extends TextFileView {
     return CANVAS_2D_VIEW_TYPE;
   }
 
+  override canAcceptExtension(extension: string): boolean {
+    return extension === BOARD_EXTENSION || extension === "canvas";
+  }
+
   getDisplayText(): string {
     return this.file ? `${this.file.basename} (2D)` : "Canvas 2D";
   }
 
   getIcon(): string {
     return "layout-dashboard";
+  }
+
+  get primaryBoard(): PrimaryBoard | null {
+    return this.board;
   }
 
   override async onOpen(): Promise<void> {
@@ -160,6 +181,8 @@ export class Canvas2DView extends TextFileView {
           return false;
         },
         onBeginEdit: (id, mode) => {
+          if (!this.claimEdit()) return;
+          this.editingGesture = true;
           this.animations.clear();
           const size = this.renderer?.getSize();
           const bounds = size ? this.viewport.getVisibleWorldRect(size.width, size.height) : undefined;
@@ -175,6 +198,7 @@ export class Canvas2DView extends TextFileView {
           }
         },
         onEditDelta: (id, mode, dx, dy, bypassSnap, corner) => {
+          if (!this.editingGesture) return;
           const skipSnap = bypassSnap || this.plugin.settings.snapToObjects === false;
           if (mode === "move") {
             const guides = this.edits.move(dx, dy, this.viewport.scale, skipSnap);
@@ -185,10 +209,16 @@ export class Canvas2DView extends TextFileView {
           }
           this.visibility = computeGraphVisibility(this.store.getDocument());
         },
-        onEndEdit: (cancel) => cancel ? this.edits.cancel() : this.edits.commit(),
+        onEndEdit: (cancel) => {
+          if (!this.editingGesture) return;
+          this.editingGesture = false;
+          this.releaseEdit();
+          if (cancel) this.edits.cancel(); else this.edits.commit();
+        },
         onEditText: (id) => this.openEditor(id),
-        onConnect: (from, to, fromSide) => { this.edits.connect(from, to, fromSide); },
+        onConnect: (from, to, fromSide) => { if (this.canEdit()) this.edits.connect(from, to, fromSide); },
         onQuickBranch: (from, side, targetCenter) => {
+          if (!this.canEdit()) return;
           const newId = this.edits.quickBranch(from, side, targetCenter);
           if (newId && this.input) {
             this.input.interaction.selectedNodeId = newId;
@@ -198,6 +228,7 @@ export class Canvas2DView extends TextFileView {
           }
         },
         onReconnectEdge: (edgeId, end, targetNodeId) => {
+          if (!this.canEdit()) return;
           this.edits.reconnectEdge(edgeId, end, targetNodeId);
         },
         onPenContext: (id, x, y) => this.showPenMenu(id, x, y),
@@ -295,9 +326,10 @@ export class Canvas2DView extends TextFileView {
       this.fitToView();
     });
 
-    this.addAction("layout-grid", "Switch to Native Canvas", () => {
-      void this.switchToNativeCanvas();
+    this.nativeActionEl = this.addAction("layout-grid", "Switch to Native Canvas", () => {
+      void this.switchToNativeCanvas().catch(error => new Notice(String(error), 10000));
     });
+    this.updateNativeAction();
   }
 
   override async onClose(): Promise<void> {
@@ -306,6 +338,13 @@ export class Canvas2DView extends TextFileView {
     this.finishEditor(false, true);
     this.restorePinnedContainer();
     this.input?.cancelGesture();
+    if (this.session && this.sessionFile) {
+      try {
+        await this.detachBoard(true);
+      } catch (error) {
+        new Notice(`Could not save board or recovery copy: ${String(error)}`, 10000);
+      }
+    }
     if (this.undoToastTimer !== null) {
       window.clearTimeout(this.undoToastTimer);
       this.undoToastTimer = null;
@@ -331,21 +370,111 @@ export class Canvas2DView extends TextFileView {
   }
 
   getViewData(): string {
-    return this.store.serialize();
+    return this.board?.serialize() ?? this.store.serialize();
   }
 
   override async onUnloadFile(file: TFile): Promise<void> {
     this.finishEditor();
     this.input?.cancelGesture();
-    await super.onUnloadFile(file);
+    if (this.sessionFile === file) {
+      await this.detachBoard(true);
+      this.clear();
+    } else {
+      await super.onUnloadFile(file);
+    }
+  }
+
+  private async detachBoard(flush: boolean): Promise<void> {
+    const session = this.session;
+    const file = this.sessionFile;
+    if (!session || !file) return;
+    // Detach synchronously so concurrent onUnloadFile/onClose only release once.
+    this.unsubscribeBoard?.();
+    this.unsubscribeBoard = null;
+    this.session = null;
+    this.sessionFile = null;
+    if (session.owner === this) session.owner = null;
+    if (session.clientCount !== 0) return;
+    if (flush) {
+      try {
+        await session.save();
+      } catch {
+        await this.writeRecoveryCopy(file, session.board);
+      }
+    }
+    if (session.clientCount === 0 && this.plugin.boardSessions.get(file) === session) {
+      this.plugin.boardSessions.delete(file);
+    }
+  }
+
+  override save(clear?: boolean): Promise<void> {
+    if (this.file && !this.canAcceptExtension(this.file.extension)) return Promise.resolve();
+    if (this.file?.extension !== BOARD_EXTENSION) return super.save(clear);
+    return (this.session?.save() ?? Promise.resolve()).then(() => {
+      if (clear) this.clear();
+    });
+  }
+
+  async saveRecoveryCopy(source = this.file): Promise<void> {
+    if (this.board && source) await this.writeRecoveryCopy(source, this.board);
+  }
+
+  private async writeRecoveryCopy(source: TFile, board: PrimaryBoard): Promise<void> {
+    const file = await this.plugin.createBoardCopy(source.parent?.path, `${source.basename} (recovery)`,
+      BOARD_EXTENSION, board.recoveryCopy(crypto.randomUUID()));
+    new Notice(`Saved recovery copy: ${file.path}`, 10000);
+  }
+
+  private canEdit(): boolean {
+    return !this.session?.owner || this.session.owner === this;
+  }
+
+  private claimEdit(): boolean {
+    if (!this.canEdit()) return false;
+    if (this.session) this.session.owner = this;
+    return true;
+  }
+
+  private releaseEdit(): void {
+    if (this.session?.owner === this) this.session.owner = null;
+  }
+
+  private updateNativeAction(): void {
+    if (this.nativeActionEl) {
+      this.nativeActionEl.hidden = this.file?.extension !== "canvas" || !this.plugin.hasNativeCanvas();
+    }
   }
 
   setViewData(data: string, clear: boolean): void {
-    // File reloads replace the history boundary; never apply old snapshots to a new file.
-    this.input?.cancelGesture();
-    this.finishEditor(true);
-    this.edits.reset();
-    this.store = CanvasDataStore.parse(data);
+    if (this.file && !this.canAcceptExtension(this.file.extension)) {
+      throw new Error(`Unsupported board extension. Rename primary board files to .${BOARD_EXTENSION}.`);
+    }
+    if (this.file?.extension === BOARD_EXTENSION) {
+      const file = this.file;
+      if (this.sessionFile === file && this.session) {
+        this.session.receive(data);
+        return;
+      }
+      const sessions = this.plugin.boardSessions;
+      let session = sessions.get(file);
+      if (session) session.receive(data);
+      else {
+        session = new BoardDocumentSession(PrimaryBoard.parse(data), data,
+          replace => this.app.vault.process(file, replace), error => new Notice(String(error), 10000));
+        sessions.set(file, session);
+      }
+      this.input?.cancelGesture();
+      this.finishEditor(true);
+      this.session = session;
+      this.sessionFile = file;
+      this.unsubscribeBoard = session.subscribe(this.documentChanged);
+    } else {
+      this.input?.cancelGesture();
+      this.finishEditor(true);
+      this.legacyEdits.reset();
+      this.legacyStore = CanvasDataStore.parse(data);
+    }
+    this.updateNativeAction();
     if (this.input) this.input.interaction.selectedNodeId = null;
     this.updateHistoryButtons();
     this.visibility = computeGraphVisibility(this.store.getDocument());
@@ -375,8 +504,9 @@ export class Canvas2DView extends TextFileView {
   clear(): void {
     this.input?.cancelGesture();
     this.finishEditor(true);
-    this.edits.reset();
-    this.store = new CanvasDataStore();
+    void this.detachBoard(true).catch(error => new Notice(String(error), 10000));
+    this.legacyEdits.reset();
+    this.legacyStore = new CanvasDataStore();
     if (this.input) this.input.interaction.selectedNodeId = null;
     this.updateHistoryButtons();
     this.visibility = computeGraphVisibility(this.store.getDocument());
@@ -386,6 +516,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private handleToggleGroupCollapse(groupId: string): void {
+    if (!this.canEdit()) return;
     this.edits.begin();
     const doc = this.store.getDocument();
     const res = toggleGroupCollapse(doc, groupId);
@@ -402,6 +533,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private handleToggleMindmapCollapse(nodeId: string, side: EdgeSide): void {
+    if (!this.canEdit()) return;
     this.edits.begin();
     const doc = this.store.getDocument();
     const res = toggleMindmapCollapse(doc, nodeId, side);
@@ -468,7 +600,8 @@ export class Canvas2DView extends TextFileView {
   }
 
   private async switchToNativeCanvas(): Promise<void> {
-    if (!this.file) return;
+    if (!this.file || !this.file.path.endsWith(".canvas") ||
+      this.plugin.hasNativeCanvas?.() === false) return;
     this.cancelCameraAnim();
     this.clearExitTimers();
     this.finishEditor(false, true);
@@ -482,14 +615,14 @@ export class Canvas2DView extends TextFileView {
     });
   }
 
-  private documentChanged(): void {
+  private documentChanged = (): void => {
     this.visibility = computeGraphVisibility(this.store.getDocument());
     const ext = this.store.getDocument()["x-canvas-2d"];
     this.inkLayer.setStrokes(ext?.inkStrokes ?? []);
     this.renderer?.markDirty();
     this.updateHistoryButtons();
-    this.requestSave(); // Use Obsidian's built-in debounced file save.
-  }
+    this.updateSelectionToolbar();
+  };
 
   private updateHistoryButtons(): void {
     if (this.undoActionEl) {
@@ -503,6 +636,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private runHistory(action: "undo" | "redo"): void {
+    if (!this.canEdit()) return;
     this.input?.cancelGesture();
     this.finishEditor();
     this.closeShapePopover();
@@ -623,7 +757,7 @@ export class Canvas2DView extends TextFileView {
     this.restorePinnedContainer();
     this.closeShapePopover();
     const node = this.store.getNodes().find(n => n.id === id && (n.type === "text" || n.type === "group"));
-    if (!node || !this.overlay) return;
+    if (!node || !this.overlay || !this.claimEdit()) return;
     const isGroup = node.type === "group";
     const field: "text" | "label" = isGroup ? "label" : "text";
 
@@ -759,7 +893,7 @@ export class Canvas2DView extends TextFileView {
       if (isGroup) node.label = el.value;
       else node.text = el.value;
       this.renderer?.markDirty();
-      this.requestSave();
+      if (!this.board) this.requestSave();
     });
     (el as HTMLElement).addEventListener("keydown", (ev: KeyboardEvent) => {
       ev.stopPropagation();
@@ -861,6 +995,7 @@ export class Canvas2DView extends TextFileView {
     this.cancelCameraAnim();
     this.clearExitTimers();
 
+    this.releaseEdit();
     if (cancel) this.edits.cancel(); else this.edits.commit();
 
     if (!isFixed || immediate) {
@@ -932,6 +1067,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private createCard(type: "text" | "file" | "group", file?: string): void {
+    if (!this.canEdit()) return;
     this.input?.cancelGesture();
     this.finishEditor();
     if (!this.renderer) return;
@@ -1026,7 +1162,7 @@ export class Canvas2DView extends TextFileView {
     const label = field === "label" ? "Group name" : field === "file" ? "File path" : "Link URL";
     new CardPropertiesModal(this.app, label, String(node[field] ?? ""), value => {
       // The view can navigate to another file while a native dialog is open.
-      if (this.file?.path !== originalFile) return;
+      if (this.file?.path !== originalFile || !this.canEdit()) return;
       this.finishEditor();
       this.input?.cancelGesture();
       this.edits.updateNode(id, { [field]: field === "label" ? value : value.trim() });
@@ -1034,6 +1170,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private deleteCard(id: string): void {
+    if (!this.canEdit()) return;
     this.finishEditor();
     this.closeShapePopover();
     this.input?.cancelGesture();
@@ -1046,6 +1183,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private duplicateCard(id: string): void {
+    if (!this.canEdit()) return;
     this.finishEditor();
     this.closeShapePopover();
     this.input?.cancelGesture();
@@ -1059,6 +1197,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private deleteEdge(id: string): void {
+    if (!this.canEdit()) return;
     this.input?.cancelGesture();
     this.edits.removeEdge(id);
     if (this.input) this.input.interaction.selectedEdgeId = null;
@@ -1071,12 +1210,13 @@ export class Canvas2DView extends TextFileView {
     if (!edge) return;
     const originalFile = this.file?.path;
     new CardPropertiesModal(this.app, "Edge label", String(edge.label ?? ""), value => {
-      if (this.file?.path !== originalFile) return;
+      if (this.file?.path !== originalFile || !this.canEdit()) return;
       this.edits.updateEdge(id, { label: value.trim() });
     }, true).open();
   }
 
   private cycleEdgeArrowStyle(id: string): void {
+    if (!this.canEdit()) return;
     const edge = this.store.getDocument().edges.find(e => e.id === id);
     if (!edge) return;
     const hasFrom = edge.fromEnd === "arrow";
@@ -1094,7 +1234,7 @@ export class Canvas2DView extends TextFileView {
       menu.addItem(item => item.setTitle(color === null ? "Default color" : `Canvas color ${color}`)
         .setChecked((this.store.getDocument().edges.find(e => e.id === id)?.color ?? null) === color)
         .onClick(() => {
-          if (this.file?.path === originalFile) this.edits.updateEdge(id, { color });
+          if (this.file?.path === originalFile && this.canEdit()) this.edits.updateEdge(id, { color });
         }));
     }
     menu.showAtPosition({ x, y });
@@ -1111,7 +1251,7 @@ export class Canvas2DView extends TextFileView {
       menu.addItem(item => item.setTitle(color === null ? "Default color" : `Canvas color ${color}`)
         .setChecked((this.store.getNodes().find(n => n.id === id)?.color ?? null) === color)
         .onClick(() => {
-          if (this.file?.path === originalFile) this.edits.updateNode(id, { color });
+          if (this.file?.path === originalFile && this.canEdit()) this.edits.updateNode(id, { color });
         }));
     }
     menu.showAtPosition({ x, y });
@@ -1321,6 +1461,7 @@ export class Canvas2DView extends TextFileView {
     this.selectionColorStrip = this.buildColorStrip(
       toolbar,
       color => {
+        if (!this.canEdit()) return;
         const ids = this.getActiveNodeIds();
         if (ids.length > 1) {
           this.edits.updateNodesColor(ids, color);
@@ -1333,6 +1474,7 @@ export class Canvas2DView extends TextFileView {
   }
 
   private deleteNodes(ids: string[]): void {
+    if (!this.canEdit()) return;
     this.finishEditor();
     this.closeShapePopover();
     this.closeLinkPopover();
@@ -1414,7 +1556,7 @@ export class Canvas2DView extends TextFileView {
       btn.addEventListener("pointerdown", ev => ev.preventDefault());
       btn.addEventListener("click", () => {
         const nodeId = this.input?.interaction.selectedNodeId;
-        if (nodeId) this.edits.updateNode(nodeId, { shape: s.id });
+        if (nodeId && this.canEdit()) this.edits.updateNode(nodeId, { shape: s.id });
         this.closeShapePopover();
       });
     }
@@ -1472,7 +1614,7 @@ export class Canvas2DView extends TextFileView {
       bar,
       color => {
         const edgeId = this.input?.interaction.selectedEdgeId;
-        if (edgeId) this.edits.updateEdge(edgeId, { color });
+        if (edgeId && this.canEdit()) this.edits.updateEdge(edgeId, { color });
       },
       () => this.setEdgeColorMode(false),
     );

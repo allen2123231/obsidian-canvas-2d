@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- Primary board tabs share committed edits and Undo/Redo, with one save queue per open file and transaction protection during text editing or dragging.
+
+- Independent `.llc2d` board format and commands to create, open, import and export boards in Obsidian. Canvas export creates a copy and reports geometry conversion, extension compatibility and asset references. Collect directly referenced files for transfer to another vault.
+
+### Fixed
+
+- Primary board saves check the loaded disk revision before writing. Closing or disabling the view flushes pending edits and attempts a separate recovery copy if the original cannot be saved.
+
 ## [0.3.0] - 2026-12-01
 
 First published plugin bundle, including the earlier viewer/collapse phases and Phase 3 tablet editing. Custom primary storage and editable article embeds are accepted future plans, not implemented features. Stable 120fps remains unverified; see PERF-001 and the dated device reports.
