@@ -12,6 +12,7 @@
 - ADB connected to Tab S11 (SM-X930). Copied the build and fixture only into isolated vault `Documents/Canvas2D-P4-QA`. Local and tablet plugin bundle SHA-256 match (`15869b22aa30d81ae88ab6b124ea5e17cba55639b140b8003e60dacb453cd5dc`). The user opened the vault. With Canvas core disabled and this plugin as the sole community plugin, Android host API checks passed new/open, Undo/Redo, disk save, non-destructive Canvas import/export. Manual IME and S-Pen checks plus restart verification remain pending.
 - 119 tests across 16 files, typecheck and production build passed.
 - QA-001 completed within the isolated-vault scope. The user confirmed the S-Pen menu with side-button hold and tip tap. Hover-only press generated a native button signal without a distinguishable WebView event. Android restart restored the physical Chinese text, card position, and document ID. Device evidence is in [QA-001-20261201.md](QA-001-20261201.md).
+- Published [release 0.4.0](https://github.com/allen2123231/obsidian-canvas-2d/releases/tag/0.4.0). PR #8 merged at `ca738623382ddfcecc81acaeeb3a5fdc4cd2a03f`, and PR, main and release workflows passed. All three downloaded assets matched the tagged or locally built bytes, including the tested Android JavaScript hash. The Windows version regression fixture now removes inherited case variants of `npm_package_version` before setting its test value. TickTick IND-000 and all eight subtasks are completed.
 
 ---
 
