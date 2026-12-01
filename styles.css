@@ -579,3 +579,167 @@
   justify-content: flex-end;
   gap: 10px;
 }
+
+/* Tablet Markdown wide reading column: cut excessive side margins at 100% */
+body.canvas-2d-md-wide .markdown-preview-view .markdown-preview-sizer.markdown-preview-section,
+body.canvas-2d-md-wide .markdown-preview-view .markdown-preview-sizer,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-sizer,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-contentContainer,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-content,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-line.HyperMD-header {
+  --file-line-width: var(--canvas-2d-md-width, 100%);
+}
+
+body.canvas-2d-md-wide .markdown-preview-view .markdown-preview-sizer {
+  max-width: var(--canvas-2d-md-width) !important;
+  width: var(--canvas-2d-md-width) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-sizer,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-contentContainer {
+  max-width: var(--canvas-2d-md-width) !important;
+  width: var(--canvas-2d-md-width) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .cm-content,
+body.canvas-2d-md-wide .markdown-preview-view .inline-title,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .inline-title,
+body.canvas-2d-md-wide .markdown-preview-view .metadata-container,
+body.canvas-2d-md-wide .markdown-source-view.mod-cm6 .metadata-container {
+  max-width: 100% !important;
+  width: 100% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* Tablet Markdown Reading Pinch-Zoom & Font Scale HUD */
+.markdown-preview-view.is-md-zoomed {
+  overflow: hidden !important;
+  touch-action: none !important;
+}
+
+/* Proportional whole-page Markdown scale: body, headings H1-H6, inline title, properties, callouts, code & tables */
+body.canvas-2d-md-font-scaled .markdown-preview-view,
+body.canvas-2d-md-font-scaled .markdown-source-view.mod-cm6 {
+  --font-text-size: calc(var(--canvas-2d-base-font-size, 16px) * var(--canvas-2d-md-font-scale, 1));
+  --metadata-label-font-size: calc(var(--font-text-size) * 0.85);
+  --metadata-input-font-size: calc(var(--font-text-size) * 0.85);
+  --code-size: calc(var(--font-text-size) * 0.88);
+  --table-text-size: calc(var(--font-text-size) * 0.92);
+  --callout-title-size: var(--font-text-size);
+  --inline-title-size: calc(var(--font-text-size) * 1.8);
+  --h1-size: calc(var(--font-text-size) * 1.65);
+  --h2-size: calc(var(--font-text-size) * 1.42);
+  --h3-size: calc(var(--font-text-size) * 1.24);
+  --h4-size: calc(var(--font-text-size) * 1.12);
+  --h5-size: calc(var(--font-text-size) * 1.04);
+  --h6-size: calc(var(--font-text-size) * 0.96);
+}
+
+body.canvas-2d-md-font-scaled .markdown-preview-view,
+body.canvas-2d-md-font-scaled .markdown-source-view.mod-cm6 .cm-scroller,
+body.canvas-2d-md-font-scaled .markdown-preview-view .metadata-container,
+body.canvas-2d-md-font-scaled .markdown-source-view.mod-cm6 .metadata-container {
+  font-size: var(--font-text-size) !important;
+}
+
+body.canvas-2d-md-font-scaled .markdown-preview-view .metadata-property-key-input,
+body.canvas-2d-md-font-scaled .markdown-preview-view .metadata-property-value,
+body.canvas-2d-md-font-scaled .markdown-source-view.mod-cm6 .metadata-property-key-input,
+body.canvas-2d-md-font-scaled .markdown-source-view.mod-cm6 .metadata-property-value {
+  font-size: var(--metadata-input-font-size) !important;
+}
+
+body.canvas-2d-md-font-scaled .markdown-preview-view .callout,
+body.canvas-2d-md-font-scaled .markdown-source-view.mod-cm6 .callout {
+  font-size: var(--font-text-size) !important;
+}
+
+.canvas-2d-md-hud {
+  position: absolute;
+  right: 16px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 25;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.canvas-2d-md-font-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.canvas-2d-md-pill {
+  pointer-events: auto;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  border-radius: 12px !important;
+  background: linear-gradient(180deg, rgba(61, 68, 82, 0.9) 0%, rgba(49, 55, 68, 0.92) 100%) !important;
+  border: 1px solid rgba(212, 218, 229, 0.18) !important;
+  color: var(--text-normal, #ECEFF4) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36) !important;
+  cursor: pointer;
+}
+
+.canvas-2d-md-pill[hidden],
+.canvas-2d-md-font-bar[hidden] {
+  display: none !important;
+}
+
+.canvas-2d-md-pill.is-active,
+.canvas-2d-md-zoom-pill {
+  border-color: rgba(136, 192, 208, 0.72) !important;
+  color: var(--color-accent, #88C0D0) !important;
+}
+
+.canvas-2d-md-font-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(61, 68, 82, 0.95) 0%, rgba(49, 55, 68, 0.96) 100%);
+  border: 1px solid rgba(212, 218, 229, 0.18);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  animation: canvas2dFadeIn 140ms ease-out;
+}
+
+.canvas-2d-md-step-btn,
+.canvas-2d-md-font-val {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border-radius: 9px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--text-normal, #ECEFF4) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.canvas-2d-md-font-val {
+  color: var(--color-accent, #88C0D0) !important;
+  min-width: 48px !important;
+}
+
+.canvas-2d-md-step-btn:active,
+.canvas-2d-md-font-val:active {
+  background: rgba(136, 192, 208, 0.2) !important;
+}

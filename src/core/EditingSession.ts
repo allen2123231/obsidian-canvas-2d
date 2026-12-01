@@ -1,5 +1,5 @@
 import { getGroupMemberNodes, inferEdgeFromSide, isGroupCollapsed, toggleGroupCollapse } from "./GraphEngine";
-import { alignRectangle, alignmentCandidates, type AlignmentGuide } from "./AlignmentEngine";
+import { alignRectangle, alignResizeRectangle, alignmentCandidates, type AlignmentGuide } from "./AlignmentEngine";
 import { rectsIntersect, type WorldRect } from "./Viewport";
 import type {
   CanvasGroupNode,
@@ -18,6 +18,7 @@ export class EditingSession {
   private before: string | null = null;
   private movingIds: string[] = [];
   private alignment: { id: string; desired: WorldRect; appliedX: number; appliedY: number; candidates: WorldRect[] } | null = null;
+  private resizeAlignment: { id: string; desired: WorldRect; candidates: WorldRect[] } | null = null;
 
   constructor(private getDocument: () => JsonCanvasDocument, private changed: () => void) {}
 
@@ -30,6 +31,7 @@ export class EditingSession {
     this.before = null;
     this.movingIds = [];
     this.alignment = null;
+    this.resizeAlignment = null;
   }
 
   begin(): void {
@@ -46,6 +48,7 @@ export class EditingSession {
     this.before = null;
     this.movingIds = [];
     this.alignment = null;
+    this.resizeAlignment = null;
     this.changed();
   }
 
@@ -54,6 +57,7 @@ export class EditingSession {
     this.before = null;
     this.movingIds = [];
     this.alignment = null;
+    this.resizeAlignment = null;
   }
 
   undo(): void {
@@ -235,36 +239,81 @@ export class EditingSession {
     return copy.id;
   }
 
+  beginResize(id: string, hiddenIds: ReadonlySet<string> = new Set(), viewportBounds?: WorldRect): void {
+    const doc = this.getDocument();
+    const node = doc.nodes.find(n => n.id === id);
+    if (!node || isGroupCollapsed(node)) return;
+    this.begin();
+    this.resizeAlignment = {
+      id,
+      desired: { x: node.x, y: node.y, width: node.width, height: node.height },
+      candidates: alignmentCandidates(doc.nodes, new Set([...hiddenIds, id]))
+        .filter(rect => !viewportBounds || rectsIntersect(rect, viewportBounds)),
+    };
+  }
+
   resize(id: string, dx: number, dy: number): void {
     this.resizeCorner(id, "se", dx, dy);
   }
 
-  resizeCorner(id: string, corner: ResizeCorner, dx: number, dy: number): void {
+  resizeCorner(
+    id: string,
+    corner: ResizeCorner,
+    dx: number,
+    dy: number,
+    scale?: number,
+    bypass = false,
+  ): AlignmentGuide[] {
     const node = this.getDocument().nodes.find(n => n.id === id);
-    if (!node || isGroupCollapsed(node)) return;
+    if (!node || isGroupCollapsed(node)) return [];
     const minW = 120;
     const minH = 80;
+    const targetRect = this.resizeAlignment && this.resizeAlignment.id === id ? this.resizeAlignment.desired : node;
+
     if (corner === "se") {
-      node.width = Math.max(minW, node.width + dx);
-      node.height = Math.max(minH, node.height + dy);
+      targetRect.width = Math.max(minW, targetRect.width + dx);
+      targetRect.height = Math.max(minH, targetRect.height + dy);
     } else if (corner === "ne") {
-      const nextH = Math.max(minH, node.height - dy);
-      node.y += node.height - nextH;
-      node.height = nextH;
-      node.width = Math.max(minW, node.width + dx);
+      const nextH = Math.max(minH, targetRect.height - dy);
+      targetRect.y += targetRect.height - nextH;
+      targetRect.height = nextH;
+      targetRect.width = Math.max(minW, targetRect.width + dx);
     } else if (corner === "sw") {
-      const nextW = Math.max(minW, node.width - dx);
-      node.x += node.width - nextW;
-      node.width = nextW;
-      node.height = Math.max(minH, node.height + dy);
+      const nextW = Math.max(minW, targetRect.width - dx);
+      targetRect.x += targetRect.width - nextW;
+      targetRect.width = nextW;
+      targetRect.height = Math.max(minH, targetRect.height + dy);
     } else if (corner === "nw") {
-      const nextW = Math.max(minW, node.width - dx);
-      const nextH = Math.max(minH, node.height - dy);
-      node.x += node.width - nextW;
-      node.y += node.height - nextH;
-      node.width = nextW;
-      node.height = nextH;
+      const nextW = Math.max(minW, targetRect.width - dx);
+      const nextH = Math.max(minH, targetRect.height - dy);
+      targetRect.x += targetRect.width - nextW;
+      targetRect.y += targetRect.height - nextH;
+      targetRect.width = nextW;
+      targetRect.height = nextH;
     }
+
+    if (this.resizeAlignment && this.resizeAlignment.id === id) {
+      if (scale !== undefined && !bypass) {
+        const snapped = alignResizeRectangle(
+          this.resizeAlignment.desired,
+          corner,
+          this.resizeAlignment.candidates,
+          scale,
+          minW,
+          minH,
+        );
+        node.x = snapped.x;
+        node.y = snapped.y;
+        node.width = snapped.width;
+        node.height = snapped.height;
+        return snapped.guides;
+      }
+      node.x = targetRect.x;
+      node.y = targetRect.y;
+      node.width = targetRect.width;
+      node.height = targetRect.height;
+    }
+    return [];
   }
 
   add(type: "text" | "file" | "group", x: number, y: number, file?: string): string {

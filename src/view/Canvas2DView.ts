@@ -161,25 +161,28 @@ export class Canvas2DView extends TextFileView {
         },
         onBeginEdit: (id, mode) => {
           this.animations.clear();
+          const size = this.renderer?.getSize();
+          const bounds = size ? this.viewport.getVisibleWorldRect(size.width, size.height) : undefined;
           if (mode === "move") {
-            const size = this.renderer?.getSize();
-            const bounds = size ? this.viewport.getVisibleWorldRect(size.width, size.height) : undefined;
             const multiIds = this.input?.interaction.selectedNodeIds ?? [];
             if (multiIds.length > 1 && multiIds.includes(id)) {
               this.edits.beginMoveMany(multiIds, this.visibility.hiddenNodeIds, bounds);
             } else {
               this.edits.beginMove(id, this.visibility.hiddenNodeIds, bounds);
             }
+          } else {
+            this.edits.beginResize(id, this.visibility.hiddenNodeIds, bounds);
           }
-          else this.edits.begin();
         },
         onEditDelta: (id, mode, dx, dy, bypassSnap, corner) => {
+          const skipSnap = bypassSnap || this.plugin.settings.snapToObjects === false;
           if (mode === "move") {
-            const guides = this.edits.move(dx, dy, this.viewport.scale,
-              bypassSnap || this.plugin.settings.snapToObjects === false);
+            const guides = this.edits.move(dx, dy, this.viewport.scale, skipSnap);
+            if (this.input) this.input.interaction.alignmentGuides = guides;
+          } else {
+            const guides = this.edits.resizeCorner(id, corner ?? "se", dx, dy, this.viewport.scale, skipSnap);
             if (this.input) this.input.interaction.alignmentGuides = guides;
           }
-          else this.edits.resizeCorner(id, corner ?? "se", dx, dy);
           this.visibility = computeGraphVisibility(this.store.getDocument());
         },
         onEndEdit: (cancel) => cancel ? this.edits.cancel() : this.edits.commit(),

@@ -75,4 +75,33 @@ describe("drag alignment", () => {
     expect(session.move(96, 0, 1)).toEqual([]);
     expect(doc.nodes[0].x).toBe(196);
   });
+
+  it("snaps active resize edges (se and nw) with guides and escapes cleanly past tolerance", () => {
+    const doc: JsonCanvasDocument = { nodes: [
+      { id: "a", type: "text", x: 100, y: 100, width: 160, height: 100 },
+      { id: "ref", type: "text", x: 100, y: 260, width: 200, height: 100 },
+    ], edges: [] };
+    const session = new EditingSession(() => doc, () => {});
+
+    // SE resize: right edge 260 + 36 = 296 -> snaps to ref right edge 300
+    session.beginResize("a");
+    const guidesSe = session.resizeCorner("a", "se", 36, 0, 1);
+    expect(doc.nodes[0].width).toBe(200);
+    expect(guidesSe).toEqual([{ axis: "x", position: 300, from: 100, to: 360 }]);
+
+    // Pulling 12px further escapes cleanly to desired width (260 + 48 - 100 = 208)
+    const escaped = session.resizeCorner("a", "se", 12, 0, 1);
+    expect(doc.nodes[0].width).toBe(208);
+    expect(escaped).toEqual([]);
+    session.commit();
+
+    // NW resize: moving left edge from 100 -> 146 snaps to ref left edge 100 when pulled back to 104
+    doc.nodes[0].x = 140;
+    doc.nodes[0].width = 160;
+    session.beginResize("a");
+    const guidesNw = session.resizeCorner("a", "nw", -36, 0, 1);
+    expect(doc.nodes[0]).toMatchObject({ x: 100, width: 200 });
+    expect(guidesNw).toHaveLength(1);
+    session.commit();
+  });
 });

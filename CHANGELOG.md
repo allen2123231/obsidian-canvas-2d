@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- 4-corner card/group resize alignment snapping (`alignResizeRectangle` / `beginResize`) with 6-screen-pixel edge/center snap, transient 1px accent guides, natural escape, and regression test coverage (`66` total unit tests passing).
+- Tablet Markdown Reading Enhancer (`MarkdownTabletEnhancer` + *Tablet Markdown Reading* settings): `96%` wide reading column (`56%–100%`), `125%` default proportional whole-page scale (`75%–180%` with floating `Aa` `±5%` adjuster), 120Hz GPU reading-mode pinch-to-zoom (`100%–300%`) with web-like inertial momentum, Reading-view double-tap edit guard, and horizontal side-drawer swipe shield.
 - UX-001 basic interaction polish (`65` total unit tests passing): safe touch panning across unselected cards/groups with `180ms` long-press direct drag, non-leaking tap-outside inline edit dismissal, group double-tap inline label editing, and toolbar auto-fade during drag/resize/pinch gestures.
 - Detail LOD (`scale ≥ 0.72`) link activation (Option 4B) with underlined inline `[[wikilink]]` tapping, File/Link top-right `↗` badges, and universal toolbar `↗` / `🔗` multi-link popover for File, Link, and Text cards at any zoom level.
 - Figma Band 08 Scheme 1 in-place 7-swatch color strip inside node, multi-select, and edge floating toolbars, plus horizontal swipe shielding to prevent Obsidian Mobile side drawers from opening when swiping over toolbars.

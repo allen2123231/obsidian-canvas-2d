@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-01 — Session 15: Resize Alignment Snapping & Tablet Markdown Reading Enhancer
+
+- Implemented two user-requested polish features and verified live on Samsung Galaxy Tab S11 (`192.168.1.23:33607`, `:42525`, `:40007`), expanding test coverage to **66/66 passing tests** (typecheck & production build green):
+  - **4-Corner Resize Alignment Snapping (`src/core/AlignmentEngine.ts`, `src/core/EditingSession.ts`, `src/view/Canvas2DView.ts`, `tests/alignmentEngine.test.ts`)**: Added `alignResizeRectangle` and `beginResize` so dragging any corner (`nw`/`ne`/`sw`/`se`) snaps the active edges within 6 screen pixels against visible neighbor edges/centers with transient 1px accent guides, clean escape past tolerance, and full Settings/Alt bypass support.
+  - **Tablet Markdown Reading Enhancer (`src/view/MarkdownTabletEnhancer.ts`, `src/settings/PluginSettings.ts`, `src/main.ts`, `styles.css`)**:
+    - **Wide Reading Column (`96%` default, configurable `56%–100%`)** + **125% Proportional Whole-Page Scale (`75%–180%`, `±5%` via floating `Aa` pill)** scaling body text, inline title, H1–H6 headings, Properties, callouts, code blocks, and tables cleanly with native reflow.
+    - **120Hz GPU Reading-Mode Pinch-to-Zoom (`100%–300%`) + Inertial Pan**: Uses `translate3d + scale` camera transform (preserving Obsidian's virtual scroller so zoomed text never blanks out) with web-like `0.95` low-friction inertial momentum and seamless handoff to native vertical `scrollTop`, plus a floating `150% ↺` reset pill.
+    - **Reading-View Double-Tap Edit Guard & Drawer-Swipe Shield**: Guards `view.toggleMode()` during a 900ms window after detected double-taps (verified across 7 CDP gap sweeps `60–350ms` while preserving explicit header toggle clicks), and stops horizontal swipe bubbling inside Markdown content so Obsidian Mobile side drawers never open accidentally.
+  - **Device Vault Note**: Diagnosed and patched the user's tablet vault snippet (`antigravity-nord.css` lines 1000 & 1017) where `--safe-area-inset-bottom` wasn't subtracting `--keyboard-height` on Android 16, restoring full keyboard-aware Markdown height (outside this repo).
+
+---
+
 ## 2026-11-30 — Session 14: UX-001 Basic Interaction Polish, Band 08 Scheme 1 Color Strip & Marquee Multi-Select
 
 - Completed the UX-001 basic interaction refinement pass and verified live on Samsung Galaxy Tab S11 (`192.168.1.23:40069` & `:33607`), expanding test coverage to **65/65 passing tests** across 10 test files (typecheck & production build green):
