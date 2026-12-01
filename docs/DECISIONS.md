@@ -57,7 +57,7 @@ This log records key technical decisions, alternatives considered, and rationale
 - **Status**: Accepted
 - **Context**: Inspected `canvas-enhance` v1.0.13 (`joeytoday`) and real vault file `/sdcard/Documents/McpToolkit/MCP Toolkit 總覽.canvas` (35 nodes: 5 groups + 30 text cards, 15 edges) directly on Samsung Galaxy Tab S11.
 - **Observed Schema**:
-  - **Collapsible Group** (`node.type === "group"`):
+  - **Collapsible Group runtime model** (`node.type === "group"`):
     - `collapsed?: boolean`
     - `collapsedData?: { nodes: CanvasNode[]; edges: CanvasEdge[]; [key: string]: unknown }` — child node coordinates in `collapsedData.nodes` are stored **relative** to the group's `(x, y)` and offset back by `(+group.x, +group.y)` when expanded.
   - **Mindmap Subtree Collapse** (any node):
@@ -65,5 +65,51 @@ This log records key technical decisions, alternatives considered, and rationale
   - **Obsidian / Canvas Enhance Edge & Document Metadata**:
     - Edge fields: `fromFloating?: boolean`, `toFloating?: boolean`, `styleAttributes?: { path?: string | null; pathfindingMethod?: string }`
     - Document field: `metadata?: { version?: string; frontmatter?: Record<string, unknown> }`
-- **Decision**: Preserve all of these fields verbatim through `CanvasDataStore` (Phase 1), and adopt the exact `collapsed` / `collapsedData` / `mindmapCollapsed` representation in Phase 2 (`v0.2.0`) so collapsing a group or mindmap subtree on Tab S11 stays 100% compatible with `canvas-enhance` on Desktop Obsidian.
-- **Consequences**: Zero vendor lock-in and seamless round-trip between Desktop (`canvas-enhance`) and Tablet (`obsidian-canvas-2d`).
+- **Correction (2026-12-01)**: The initial observation conflated runtime and disk formats. Installed v1.0.13 registers `collapseNodes` before native import and `expandNodes` when requesting data for disk. Its disk JSON contains absolute child nodes and all edges at the top level, original group bounds, and `collapsed: true`; `collapsedData` is an in-memory packing structure. Writing packed data directly causes native import to discard external edges. Missing `metadata.version` also triggers legacy migration that overwrites `collapsed` from `isCollapsed`. Both defects reproduced on Tab S11; see `EDIT-001-20261201.md`.
+- **Decision**: `CanvasPersistence` converts native disk groups to compact relative-coordinate runtime groups on parse and expands a clone on serialization. Legacy packed files remain readable. Set the known `metadata.version = "1.0-1.0"` only when writing current collapse state with a missing version; preserve existing versions and metadata. Retain ordinary unknown document/node/edge/style fields and ink. Carry opaque operational `collapsedData` fields in `x-canvas-2d.collapsedGroupMetadata` across serialization and expand/re-collapse. Keep the reserved ink schema unchanged.
+- **Consequences**: Saved `.canvas` files remain readable with child nodes and complete edges in Native Canvas, even without Canvas Enhance. Compact 2D rendering and snapshot Undo/Redo continue using the runtime model. The original seamless-compatibility claim is replaced by fixture-specific real-device evidence; larger and overlapping group cases still need acceptance. Serialization canonicalizes operational group state rather than preserving its original JSON layout byte-for-byte.
+- **Pre-publication review (2026-12-01)**: Preserve native node/edge array ordering through fold/unfold because it carries stacking semantics. Disk folding uses strict full-bounds containment from a snapshot taken before nested groups compact, matching Canvas Enhance rather than the editor's center-based move-membership helper. Opaque collapse metadata uses own-property-safe access so arbitrary IDs such as `__proto__` survive. These corrections have focused regression coverage; broader device scene coverage remains bounded by the dated reports.
+
+---
+
+## ADR-007: Gesture Transactions, On-Demand Editor, and Obsidian Save Lifecycle
+- **Date**: 2026-11-30
+- **Status**: Accepted (device validation pending)
+- **Context**: Phase 3 must support tablet editing and Undo/Redo without creating DOM nodes for every card or losing unknown Canvas Enhance / ink metadata.
+- **Decision**: Use a view-owned `EditingSession` with at most 100 full-document JSON snapshots, taken at gesture boundaries rather than pointer moves. Treat drag, resize, text editing, creation, connection, and collapse as transactions; cancelled drags restore their snapshot. Reset history on file load/clear. Move expanded groups with a fixed member list captured at gesture start; leave collapsed child coordinates relative. Use one overlay textarea only while editing, preserving native text undo and IME inside it. Use Obsidian `TextFileView.requestSave()` for the documented 2-second debounce, finalizing the editor and cancelling incomplete gestures before the inherited file-unload save and explicit native switching.
+- **Consequences**: Whole-document snapshots retain unknown nested fields and ink telemetry without designing an incomplete command schema. Snapshot history uses memory proportional to document size × retained operations; profile large documents before considering structural patches. The renderer retains its dirty-frame loop and reserved InkLayer contract. Android IME, real file persistence, and device frame times require Tab S11 acceptance.
+
+---
+
+## ADR-008: Transient Alignment and Contextual Card Editing
+- **2026-12-01 refinement**: After selecting the nearest positional snap, show all coincident outer edges, merging duplicate spans rather than displaying only the single winning anchor. Prefer outer-edge guides over redundant center lines for equal-height/width cards. Resize compares both width and height within the existing 6-screen-pixel tolerance and shows paired horizontal/vertical dimension brackets. User's follow-up supersedes the initial `同高` text: render numbers only, using canvas-world size rounded to one decimal without trailing zeros or prefixes. Pointer travel remains unsnapped internally for natural escape. Hints remain transient renderer state, respect Settings/Alt bypass, and do not add alignment fields to `.canvas` data.
+- **Date**: 2026-11-30
+- **Status**: Accepted (new interactions awaiting device acceptance)
+- **Decision**: Snapshot visible stationary alignment targets once per object-drag gesture; snap nearest edges/centers within 6 CSS screen pixels. Maintain the unsnapped desired position separately to prevent sticky accumulated snapping. Move expanded group members by the same correction; exclude moving members and hidden/offscreen nodes. Draw transient guides on the existing canvas and keep them out of document serialization. Provide a persistent plugin setting and Alt bypass.
+- **Editing model**: Use one selection-only theme-driven icon toolbar plus native menus/dialogs, retaining the single on-demand textarea for text. Patch only native node fields; integrate color/properties/removal into `EditingSession`. Removing group frames retains children, expanding collapsed relative-coordinate data first. First tap selects file/link cards so touch users can edit before navigating; subsequent tap opens them.
+- **Consequences**: No proprietary schema, DOM per card, permanent inspector, or InkLayer contract change. Candidate search is linear in visible candidates per move; target geometry is not rebuilt per event. Real device touch, dialog, and visual acceptance remains necessary. Performance tail latency remains deferred under PERF-001 and is not considered resolved by these changes.
+
+---
+
+## ADR-009: Independent Canvas Mode Without Native or Community Canvas Dependencies
+- **Date**: 2026-12-01
+- **Status**: Accepted target; implementation pending.
+- **Context**: The user explicitly selected complete independence: Obsidian's built-in Canvas and other Canvas community plugins may all be disabled. The current editor owns rendering/editing/storage, but opening routes through Native Canvas and there is no direct new-canvas command. Returning to Native Canvas should not be necessary to complete the supported workflows.
+- **Decision**: Develop Independent Canvas mode in the existing plugin. Supply direct `.canvas` open/new entry points and support the existing create/edit/connect/save/reopen/Undo/Redo/group workflows without those plugins installed or enabled. Retain standard `.canvas` data and lossless interoperability. Native switching becomes an optional compatibility path only when Native Canvas is available; it cannot be a prerequisite. Obsidian remains the host application.
+- **Trade-off**: The plugin takes ownership of file routing, creation and missing entry-point UX rather than relying on the core Canvas view. Keeping `.canvas` compatibility costs ongoing codec/round-trip checks but lets users exchange data and leave the plugin without conversion.
+- **Acceptance**: In a clean vault with the Canvas core plugin and all other Canvas community plugins disabled, new/open/edit/save/reopen and the existing editing checklist must work after restart on tablet and desktop. Test enable/disable lifecycle and documents from Native Canvas separately. Do not claim this acceptance from the prior device run, where Native Canvas and Canvas Enhance were enabled.
+- **Supersession**: This replaces ADR-003/AGENTS' requirement that Native Canvas always be available as the opening/fallback route. Current code/default behavior is unchanged until this target is implemented and verified. ADR-010 subsequently replaces the primary-format/open-route assumption while preserving the independence goal.
+
+
+---
+
+## ADR-010: Custom Primary Board Format, Canvas Exchange and Editable Article Embeds
+- **Date**: 2026-12-01
+- **Status**: Accepted target; implementation pending.
+- **Context**: The user selected a custom primary format with retained `.canvas` import/export and requires Lark-like direct editing of boards/logic diagrams inside articles. A standard exchange format cannot be assumed to represent all future editing, shape, port or ink semantics.
+- **Decision**: Own a documented, versioned primary format with stable identities, unknown-field preservation and safe migrations/backups. Choose the extension in FMT-001; `.c2d` is not yet selected. Retain the existing Canvas codec as a non-destructive import/export boundary: import creates a new primary document, export creates an exchange copy and reports degradation/asset requirements. Preserve known legacy extension metadata and reserved ink through explicit mappings. Never overwrite the only source during conversion.
+- **Document ownership**: Each board has one source document. Articles reference that source and store display settings (height/region/view), rather than duplicating scene JSON in Markdown. Full-page and embedded views share document editing/saving semantics, conflict handling and board Undo transactions. Article text Undo remains separate. Reading view and Live Preview must both support direct inline editing; preview and optional fullscreen are intermediate capabilities.
+- **Independence**: New/open/edit/save/reopen must work inside Obsidian with native Canvas and other Canvas plugins disabled. Native viewing is optional compatibility through exchange. Independent mode remains an Obsidian plugin, not a separate application.
+- **Trade-offs**: The plugin owns schema evolution, migrations, resource references, file entry points, editor integrations and multi-view save concurrency. Rich features stay fully editable in the primary file; Canvas export may flatten/degrade unsupported shapes, ports or ink with a visible report and optional asset fallback. No arbitrary custom-to-Canvas lossless guarantee is made.
+- **Acceptance**: Execute MODEL/FMT/APP/DOC/IO and EMB tracks in [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), including clean-vault desktop/Tab S11, restart, rename/move, multi-article shared source, external changes, IME/S-Pen and Undo/Redo tests. Preview-only article embeds fail final acceptance. PERF-001 remains deferred; actual freehand drawing remains a separate future task.
+- **Supersession**: Replaces AGENTS' former prohibition on custom extensions and the mandatory `.canvas` primary/open-route assumptions in ADR-002/ADR-009. ADR-006's legacy Canvas persistence mapping remains required at the exchange boundary; its fixture-scoped evidence does not prove the new format or inline editor. Existing implementation behavior remains unchanged until the new plan ships.

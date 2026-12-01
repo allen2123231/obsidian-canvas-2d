@@ -1,0 +1,31 @@
+{
+  "nodes": [
+    {
+      "id": "group", "type": "group", "x": 100, "y": 100, "width": 600, "height": 64,
+      "label": "EDIT-001 折疊群組", "collapsed": true, "vendor": { "group": [1, "保留"] },
+      "collapsedData": {
+        "originalHeight": 400, "originalWidth": 600,
+        "nodes": [
+          { "id": "text", "type": "text", "x": 40, "y": 50, "width": 200, "height": 100, "text": "中文組字驗收\n[[EDIT-001 note#驗收|筆記]]", "styleAttributes": { "shape": "pill", "vendorStyle": { "keep": true } }, "vendor": ["child", 42] },
+          { "id": "file", "type": "file", "x": 300, "y": 50, "width": 200, "height": 100, "file": "EDIT-001 note.md", "subpath": "#驗收", "vendor": { "file": true } }
+        ],
+        "edges": [
+          { "id": "internal", "fromNode": "text", "fromSide": "right", "toNode": "file", "toSide": "left", "toEnd": "arrow", "vendor": { "edge": [1, 2] } }
+        ]
+      }
+    },
+    { "id": "outside", "type": "link", "x": 900, "y": 100, "width": 240, "height": 120, "url": "https://example.com/", "vendor": { "outside": true } }
+  ],
+  "edges": [
+    { "id": "external", "fromNode": "text", "fromSide": "right", "toNode": "outside", "toSide": "left", "toEnd": "arrow", "label": "外部連線", "vendor": { "route": "preserve" } }
+  ],
+  "metadata": { "purpose": "EDIT-001 disposable acceptance fixture", "unknown": { "list": [null, false, "中文", 42] } },
+  "x-canvas-2d": {
+    "version": 1,
+    "inkStrokes": [
+      { "id": "ink", "tool": "pen", "color": "#88C0D0", "size": 2, "opacity": 0.75, "createdAt": 1,
+        "points": [{ "x": 150, "y": 150, "pressure": 0.25, "tiltX": 30, "tiltY": -10, "t": 0 }, { "x": 180, "y": 170, "pressure": 0.8, "t": 16 }] }
+    ],
+    "future": { "opaque": [true, "preserve"] }
+  }
+}

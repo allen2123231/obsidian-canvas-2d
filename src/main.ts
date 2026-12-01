@@ -5,12 +5,14 @@ import {
   DEFAULT_SETTINGS,
 } from "./settings/PluginSettings";
 import { CANVAS_2D_VIEW_TYPE, Canvas2DView } from "./view/Canvas2DView";
+import { MarkdownTabletEnhancer } from "./view/MarkdownTabletEnhancer";
 
 export default class Canvas2DPlugin extends Plugin {
   settings: Canvas2DSettings = { ...DEFAULT_SETTINGS };
   private bypassAutoOpenPaths = new Set<string>();
   private nativePreferredLeaves = new WeakSet<WorkspaceLeaf>();
   private seenLeaves = new WeakSet<WorkspaceLeaf>();
+  private mdEnhancer: MarkdownTabletEnhancer | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -50,6 +52,21 @@ export default class Canvas2DPlugin extends Plugin {
         void this.maybeAutoSwitchTo2D(leaf);
       }),
     );
+
+    // Tablet Markdown reading pinch-zoom, drawer-swipe shield & font-size control
+    this.mdEnhancer = new MarkdownTabletEnhancer(this);
+    this.app.workspace.onLayoutReady(() => {
+      this.mdEnhancer?.start();
+    });
+  }
+
+  onunload(): void {
+    this.mdEnhancer?.destroy();
+    this.mdEnhancer = null;
+  }
+
+  applyMarkdownFontScale(): void {
+    this.mdEnhancer?.applyFontScale();
   }
 
   markBypassAutoOpen(filePath: string, leaf?: WorkspaceLeaf): void {

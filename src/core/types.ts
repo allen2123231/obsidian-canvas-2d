@@ -7,6 +7,21 @@
 export type CanvasColor = "1" | "2" | "3" | "4" | "5" | "6" | string;
 export type EdgeSide = "top" | "right" | "bottom" | "left";
 export type EdgeEnd = "none" | "arrow";
+export type CardShapeType = "default" | "pill" | "diamond" | "parallelogram" | "database" | "circle";
+export type ResizeCorner = "nw" | "ne" | "sw" | "se";
+
+export interface NodeStyleAttributes {
+  shape?: CardShapeType | string;
+  [key: string]: unknown;
+}
+
+export interface GroupPushRecord {
+  id: string;
+  dx: number;
+  dy: number;
+  expectedX: number;
+  expectedY: number;
+}
 
 export interface CanvasGroupCollapsedData {
   nodes: CanvasNode[];
@@ -24,6 +39,8 @@ export interface CanvasNodeBase {
   width: number;
   height: number;
   color?: CanvasColor;
+  /** Non-destructive shape / style extension (compatible with Advanced Canvas). */
+  styleAttributes?: NodeStyleAttributes;
   /** Canvas Enhance mindmap subtree collapse state (ADR-006). */
   mindmapCollapsed?: boolean | EdgeSide[];
   [key: string]: unknown;
@@ -104,6 +121,10 @@ export interface InkStroke {
 export interface Canvas2DExtensionData {
   version: 1;
   inkStrokes?: InkStroke[];
+  /** Per-group 4-way expand push-aside memory for pull-back on collapse. */
+  groupPushMemory?: Record<string, GroupPushRecord[]>;
+  /** Opaque collapsedData fields carried across Canvas Enhance's expanded disk format. */
+  collapsedGroupMetadata?: Record<string, Record<string, unknown>>;
   [key: string]: unknown;
 }
 
