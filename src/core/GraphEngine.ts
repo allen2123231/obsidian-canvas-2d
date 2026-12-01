@@ -7,6 +7,7 @@ import type {
   GroupPushRecord,
   JsonCanvasDocument,
 } from "./types";
+import { storeCollapsedGroupMetadata, takeCollapsedGroupMetadata } from "./CollapsedGroupMetadata";
 
 export const COLLAPSED_GROUP_HEIGHT = 64;
 export const GROUP_PUSH_GAP = 24;
@@ -268,6 +269,7 @@ export function toggleGroupCollapse(
 
     const fromHeight = target.height;
     const collapsedData: CanvasGroupCollapsedData = {
+      ...takeCollapsedGroupMetadata(doc, target.id),
       nodes: relativeNodes,
       edges: internalEdges,
       originalHeight: fromHeight,
@@ -333,6 +335,10 @@ export function toggleGroupCollapse(
       : Math.max(180, maxChildBottom + 36);
 
   target.height = restoredHeight;
+  if (data) {
+    const { nodes: _nodes, edges: _edges, originalHeight: _height, originalWidth: _width, ...extras } = data;
+    storeCollapsedGroupMetadata(doc, target.id, extras);
+  }
   delete target.collapsed;
   delete target.collapsedData;
 

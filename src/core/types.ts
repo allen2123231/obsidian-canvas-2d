@@ -123,6 +123,8 @@ export interface Canvas2DExtensionData {
   inkStrokes?: InkStroke[];
   /** Per-group 4-way expand push-aside memory for pull-back on collapse. */
   groupPushMemory?: Record<string, GroupPushRecord[]>;
+  /** Opaque collapsedData fields carried across Canvas Enhance's expanded disk format. */
+  collapsedGroupMetadata?: Record<string, Record<string, unknown>>;
   [key: string]: unknown;
 }
 

@@ -360,17 +360,7 @@ export class Canvas2DRenderer {
     }
 
     if (interaction.alignmentGuides?.length) {
-      ctx.save();
-      ctx.strokeStyle = this.palette.accent;
-      ctx.lineWidth = 1 / viewport.scale;
-      ctx.setLineDash([4 / viewport.scale, 4 / viewport.scale]);
-      for (const guide of interaction.alignmentGuides) {
-        ctx.beginPath();
-        if (guide.axis === "x") { ctx.moveTo(guide.position, guide.from); ctx.lineTo(guide.position, guide.to); }
-        else { ctx.moveTo(guide.from, guide.position); ctx.lineTo(guide.to, guide.position); }
-        ctx.stroke();
-      }
-      ctx.restore();
+      this.drawAlignmentGuides(ctx, interaction.alignmentGuides, viewport.scale);
     }
     const selected = nodeById.get(interaction.selectedNodeId ?? "");
     if (selected && !visibility.hiddenNodeIds.has(selected.id)) {
@@ -481,6 +471,30 @@ export class Canvas2DRenderer {
     lodOverviewThreshold = OVERVIEW_THRESHOLD,
     interaction?: RenderInteractionState,
   ): HitTarget {
+    // Selected endpoint handles sit on top of their cards, including the half
+    // inside each card. Resolve them before card/group bodies consume the touch.
+    const nodeById = new Map<string, CanvasNode>();
+    for (const n of doc.nodes) nodeById.set(n.id, n);
+    const epHitDist = 16 / Math.max(0.2, scale);
+    if (interaction?.selectedEdgeId) {
+      const selEdge = doc.edges.find(e => e.id === interaction.selectedEdgeId);
+      if (selEdge && !visibility.hiddenEdgeIds.has(selEdge.id)) {
+        const fromNode = nodeById.get(selEdge.fromNode);
+        const toNode = nodeById.get(selEdge.toNode);
+        if (fromNode && toNode) {
+          const sides = resolveEdgeSides(selEdge, fromNode, toNode);
+          const start = getNodeAnchor(fromNode, sides.fromSide);
+          const end = getNodeAnchor(toNode, sides.toSide);
+          if (Math.hypot(worldX - start.x, worldY - start.y) <= epHitDist) {
+            return { type: "edge-endpoint", edge: selEdge, end: "from" };
+          }
+          if (Math.hypot(worldX - end.x, worldY - end.y) <= epHitDist) {
+            return { type: "edge-endpoint", edge: selEdge, end: "to" };
+          }
+        }
+      }
+    }
+
     // 1. Check collapsed Mindmap `+N` orbs only (V2: expanded `−` moved into `⋯` menu)
     const handleHitRadius = Math.max(20, 24 / Math.max(0.25, scale));
     for (let i = visibility.mindmapHandles.length - 1; i >= 0; i--) {
@@ -627,30 +641,8 @@ export class Canvas2DRenderer {
       }
     }
 
-    // 5. Check edges (selected endpoints first, then Bezier curve proximity)
-    const nodeById = new Map<string, CanvasNode>();
-    for (const n of doc.nodes) nodeById.set(n.id, n);
-    const epHitDist = 16 / Math.max(0.2, scale);
+    // 5. Check unoccluded Bezier curve proximity.
     const curveHitDist = 14 / Math.max(0.2, scale);
-
-    if (interaction?.selectedEdgeId) {
-      const selEdge = doc.edges.find(e => e.id === interaction.selectedEdgeId);
-      if (selEdge && !visibility.hiddenEdgeIds.has(selEdge.id)) {
-        const fromNode = nodeById.get(selEdge.fromNode);
-        const toNode = nodeById.get(selEdge.toNode);
-        if (fromNode && toNode) {
-          const sides = resolveEdgeSides(selEdge, fromNode, toNode);
-          const start = getNodeAnchor(fromNode, sides.fromSide);
-          const end = getNodeAnchor(toNode, sides.toSide);
-          if (Math.hypot(worldX - start.x, worldY - start.y) <= epHitDist) {
-            return { type: "edge-endpoint", edge: selEdge, end: "from" };
-          }
-          if (Math.hypot(worldX - end.x, worldY - end.y) <= epHitDist) {
-            return { type: "edge-endpoint", edge: selEdge, end: "to" };
-          }
-        }
-      }
-    }
 
     for (let i = doc.edges.length - 1; i >= 0; i--) {
       const edge = doc.edges[i];
@@ -673,6 +665,51 @@ export class Canvas2DRenderer {
     }
 
     return { type: "background" };
+  }
+
+  private drawAlignmentGuides(ctx: CanvasRenderingContext2D, guides: readonly AlignmentGuide[], scale: number): void {
+    const unit = 1 / Math.max(0.05, scale);
+    ctx.save();
+    ctx.strokeStyle = this.palette.accent;
+    ctx.lineWidth = unit;
+    for (const guide of guides) {
+      if (guide.kind && guide.match) {
+        ctx.setLineDash([]);
+        const horizontal = guide.kind === "equal-width";
+        const label = String(Number((guide.to - guide.from).toFixed(1)));
+        for (const bracket of [guide, guide.match]) {
+          const position = bracket.position + 30 * unit;
+          ctx.beginPath();
+          if (horizontal) {
+            ctx.moveTo(bracket.from, position);ctx.lineTo(bracket.to, position);
+            ctx.moveTo(bracket.from, position - 4 * unit);ctx.lineTo(bracket.from, position + 4 * unit);
+            ctx.moveTo(bracket.to, position - 4 * unit);ctx.lineTo(bracket.to, position + 4 * unit);
+          } else {
+            ctx.moveTo(position, bracket.from);ctx.lineTo(position, bracket.to);
+            ctx.moveTo(position - 4 * unit, bracket.from);ctx.lineTo(position + 4 * unit, bracket.from);
+            ctx.moveTo(position - 4 * unit, bracket.to);ctx.lineTo(position + 4 * unit, bracket.to);
+          }
+          ctx.stroke();
+          ctx.font = `600 ${11 * unit}px ${this.palette.fontSans}`;
+          const labelWidth = ctx.measureText(label).width + 10 * unit;
+          const midpoint = (bracket.from + bracket.to) / 2;
+          const labelX = horizontal ? midpoint - labelWidth / 2 : position + 7 * unit;
+          const labelY = horizontal ? position + 7 * unit : midpoint - 10 * unit;
+          drawRoundedRectPath(ctx, labelX, labelY, labelWidth, 20 * unit, 6 * unit);
+          ctx.fillStyle = this.palette.cardBg;ctx.fill();
+          ctx.fillStyle = this.palette.accent;
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, labelX + 5 * unit, labelY + 10 * unit);
+        }
+      } else {
+        ctx.setLineDash([4 * unit, 4 * unit]);
+        ctx.beginPath();
+        if (guide.axis === "x") { ctx.moveTo(guide.position, guide.from);ctx.lineTo(guide.position, guide.to); }
+        else { ctx.moveTo(guide.from, guide.position);ctx.lineTo(guide.to, guide.position); }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   private measureText = (text: string, font: string): number => {

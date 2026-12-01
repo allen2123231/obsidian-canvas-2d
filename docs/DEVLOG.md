@@ -5,6 +5,53 @@
 
 ---
 
+## 2026-12-01 — Session 19: Pre-Publication Review & Independence Discussion
+
+- User requested inspecting current modifications, committing/pushing to GitHub and discussing a fully self-sufficient plugin workflow. Scope remains the existing `feat/p3-editing-spen` branch; no main merge, release or product-policy change is authorized by the discussion alone.
+- Standards and Spec reviews of the working tree against `7c7d3bd` found three reproducible persistence defects: native node/edge array order changed during fold/unfold; partial-overlap/boundary-touch membership differed from Canvas Enhance's strict full-bounds rule; `__proto__` IDs lost opaque collapse metadata through ordinary object assignment.
+- Fixed native order preservation in `CanvasDataStore`, strict folding using original full bounds before nested groups compact, and own-property-safe metadata store/take shared by codec and graph transitions. Added six regression cases; the original failing cases now pass. Both reviewers rechecked and found no remaining blockers. Optional width/height alignment duplication was left as non-blocking to avoid an unrelated refactor.
+- **111 tests / 14 files**, typecheck, production build and whitespace checks pass. Source review fixes have regression coverage; the earlier 105-test device-build hash and fixture acceptance remain accurately recorded in the dated acceptance report rather than being relabeled as a new device deployment.
+- Independence analysis: rendering/editing/storage do not call another community plugin's runtime API. Current auto-open/toggle entry depends on native `canvas` views, and no direct `.canvas` extension registration or new-canvas command exists. A self-sufficient workflow should add its own open/create entry points, make native switching optional, retain `.canvas` compatibility, then validate in a clean vault without Canvas Enhance. This is a proposal, not an accepted replacement of the locked tablet/native-toggle policy.
+- Publication target: `origin/feat/p3-editing-spen`, Conventional Commit for the reviewed persistence/alignment/acceptance snapshot. No main merge, Issue #4 closure or stable-120fps claim; PERF-001 remains deferred.
+
+---
+
+## 2026-12-01 — Session 18: Equal-Width Snapping & Numeric Dimension Hints
+
+- User confirmed same-height hints and paired top/bottom lines normal, then requested same-width support and numbers instead of Chinese labels. Added symmetric width matching for all four resize corners within the existing 6-screen-pixel tolerance, preserving the opposite corner, natural escape, min-size constraints, bypass and gesture Undo.
+- Dimension brackets are horizontal for width and vertical for height, displayed on both compared cards. Labels show only the actual canvas-world dimension, at most one decimal with trailing zeros removed (`300`, `200.5`), using constant screen-space text size. No Chinese/English prefix or invented unit is shown; alignment hints remain transient.
+- **105 tests / 14 files**, typecheck and production build pass. Eight width/paired-guide/history cases and seven numeric rendering cases were added. Deployed 119,057-byte bundle SHA-256 `a354e212e039e616d586da650d6174d57aef67157ccca4289bf547ca217c0160`, device/local match; prior bundle backed up locally.
+- Native ADB input passed 12 width snap/escape/clear cases (four corners × three LODs), simultaneous width+height matching, and the 15 height/paired-line cases. Visually inspected screenshot of paired numeric `300`/`200` labels. Physical Compact height/paired-line confirmation is recorded; final Detail numeric UI and remaining physical cancellation/IME history checks are pending in `docs/EDIT-001-remaining-20261201.md`.
+- **Final acceptance:** User confirmed final Detail numeric hints/drag/resize normal, physical group+child second-finger cancellation normal, and Chinese input Undo/Redo normal. Native header-click trace showed exact baseline restoration and redo; disk and Native/2D reopen retained the actual input `原始文字歷史測測試`, vendor metadata and correct history reset. Physical group trace contained several separate gestures, so only user-confirmed return-to-gesture-origin and retained child-relative placement are claimed; bounded CDP cancellation supplies the exact document-restore comparison. Tab S11 fixture checklist is complete; see the dated report for Windows/keyboard/large-document limits.
+- Removed temporary input listeners/page helpers and ADB forward, restored the original snap setting, and restored known custom-view tab file identities affected by hot reload. Left the independent physical test file open with the user's saved text. Continuity docs updated; no performance claim or publication added.
+- Remain on `feat/p3-editing-spen`; no commit, push, PR or merge. PERF-001 remains deferred.
+
+---
+
+## 2026-12-01 — Session 17: Remaining Device Workflows & Edge Endpoint Hit Fix
+
+- Continued remaining EDIT-001 checks on the existing Tab S11 connection and isolated `EDIT-001 remaining 20261201` fixture folder. Native ADB input passed drag snap/escape and all four resize corners at Overview 0.3 / Compact 0.6 / Detail 1.0 (15 scenarios), Settings-off/context-menu-on persistence and corresponding drag behavior, node/edge toolbars, incident-edge deletion, marquee batch move/color/delete/Undo and transform fade.
+- Real file targets, inline-link LOD gating, two-entry link popovers, and external Samsung Internet navigation passed at all three LODs. Detail file/link badges and native double-taps also passed; tap coordinates were precomputed to keep the second tap inside the 300ms window. CDP text insertion was used inside real editors/dialogs because Android ADB key injection is interpreted by the active Chinese IME.
+- Found and fixed selected-edge endpoint hit priority: endpoint-center touches returned the overlapping card body, causing canvas pan instead of reconnect. Three scale regressions failed before moving selected visible endpoint checks before card/group bodies. Final device native endpoint-center reconnect now changes target and preserves edge metadata.
+- **82 tests / 13 files**, typecheck and production build pass. Final deployed bundle SHA-256 `e733ef7a6ad99e5d9a67c7056318759f36b1048532f522208186f40a99e938cf`, device/local match; previous bundle backed up locally. No performance investigation resumed.
+- User's physical Overview report: functionality normal, but same-height resize should have a hint and moving equally tall cards should show both top/bottom guides. Implemented all coincident edge guides after snapping (deduplicated spans), plus zoom-independent equal-height resize snap with paired `同高` dimension brackets. Labels sit beyond the branch dots. Existing tolerance, escape, settings/Alt bypass and one-gesture Undo behavior remain covered. **90 tests** and production build/typecheck now pass. Final follow-up bundle SHA-256 `6114a9952720e890f327fdf7cbc23e9e0e1c3ee0e255397ea78cd80ac92bbcfe`, device/local verified. Fifteen additional native scenarios passed across all LODs; screenshots visually checked. Compact/Detail physical feedback is pending.
+- CDP touch injection passed complete group/child/edge cancellation on second touch. CDP mouse+Alt passed bypass on the Android host; Windows hardware testing is not claimed. Physical LOD hand-feel/cancellation/IME-history confirmations are being collected separately; see `docs/EDIT-001-remaining-20261201.md` for current acceptance status.
+- No commit, push, PR, merge, release or Issue #4 closure.
+
+---
+
+## 2026-12-01 — Session 16: EDIT-001 Device Acceptance & Native Persistence Fix
+
+- Continued EDIT-001 on `feat/p3-editing-spen`; connected Tab S11 at `192.168.1.23:43743`. Initial installed bundle/manifest/styles hashes matched the checkout. Canvas Enhance is `1.0.13`.
+- Built disposable fixtures in vault folder `EDIT-001 acceptance 20261201-1107`; original canvases were not used for test edits. Reproduced native migration clearing `collapsed` when `metadata.version` is absent, plus native import/save losing external edges whose endpoints were packed in `collapsedData`. Version stamping alone did not fix the edge loss.
+- Corrected ADR-006's runtime/disk distinction. Added `CanvasPersistence`: native-compatible disk JSON contains absolute children, all edges, full group bounds and collapse flag; parse folds groups back into compact runtime snapshots. Saves clone the document, preserve existing metadata versions, and fill a missing version for current collapse state. Opaque collapse-container fields survive via the existing extension namespace, including expand/save/reopen/recollapse; reserved ink schema is unchanged.
+- Added persistence/view/IME regressions and reusable legacy packed `.canvas` fixture: **78 tests / 12 files pass**, typecheck and production build pass. Initial regression failed before the codec fix; opaque collapse metadata also failed before transition preservation was added.
+- Backed up the previous deployed bundle locally, deployed/reloaded the final plugin, and verified SHA-256 `240ff7d060db0e553a8b9cd8de2afda70d7eba4f126f9a2ef042f77e464e2374`. Final-build host-API tests passed exact whole-document comparisons through native load/save/2D reopen (only intended native color change), native expand/collapse, and expanded/collapsed frame deletion with Undo/Redo. Real file/link native dialogs cancelled without mutation.
+- User physically entered Chinese and pressed Done; disk and reopened 2D view retain `中文輸入測試`. User closed that tab, so its physical IME Undo history was unavailable. User also confirmed S-Pen selection/drag, palm rejection and side-button menu normal. These are user confirmations, distinct from CDP host/API checks.
+- Detailed evidence and remaining physical LOD snapping/toggle/cancellation/navigation/workflow checks: `docs/EDIT-001-20261201.md` and `docs/FOLLOW_UP.md`. EDIT-001 remains open; no commit, push, PR, merge, release or Issue #4 closure. PERF-001 remains deferred; no new performance measurement or stable-120fps claim.
+
+---
+
 ## 2026-12-01 — Session 15: Resize Alignment Snapping & Tablet Markdown Reading Enhancer
 
 - Implemented two user-requested polish features and verified live on Samsung Galaxy Tab S11 (`192.168.1.23:33607`, `:42525`, `:40007`), expanding test coverage to **66/66 passing tests** (typecheck & production build green):

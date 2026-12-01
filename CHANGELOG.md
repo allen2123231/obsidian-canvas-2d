@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- Same-width resize snapping and paired horizontal brackets; width and height hints now display numeric canvas dimensions only, with no text prefix and at most one decimal. Width, bypass/Undo and numeric-rendering coverage brings the suite to 105 tests.
+- Same-height resize snapping with paired `同高` brackets on the compared cards; moving equally sized, aligned cards now shows both matching outer-edge guides. Added regressions for all corners, all LOD tolerances, escape and bypass (90 total tests).
+- Remaining EDIT-001 real-device workflow evidence and selected edge endpoint hit-priority regression coverage (82 total tests).
+- EDIT-001 persistence/view/composition regression coverage (78 total tests) and a reusable legacy packed acceptance fixture, with dated real-device evidence distinguishing API automation from user-confirmed IME/S-Pen input.
 - 4-corner card/group resize alignment snapping (`alignResizeRectangle` / `beginResize`) with 6-screen-pixel edge/center snap, transient 1px accent guides, natural escape, and regression test coverage (`66` total unit tests passing).
 - Tablet Markdown Reading Enhancer (`MarkdownTabletEnhancer` + *Tablet Markdown Reading* settings): `96%` wide reading column (`56%–100%`), `125%` default proportional whole-page scale (`75%–180%` with floating `Aa` `±5%` adjuster), 120Hz GPU reading-mode pinch-to-zoom (`100%–300%`) with web-like inertial momentum, Reading-view double-tap edit guard, and horizontal side-drawer swipe shield.
 - UX-001 basic interaction polish (`65` total unit tests passing): safe touch panning across unselected cards/groups with `180ms` long-press direct drag, non-leaking tap-outside inline edit dismissal, group double-tap inline label editing, and toolbar auto-fade during drag/resize/pinch gestures.
@@ -37,5 +41,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Unit tests for group and mindmap collapse (`tests/graphEngine.test.ts`, 13/13 total tests passing).
 
 ### Fixed
+- Pre-publication review fixes preserve native node/edge array order, use strict original full bounds when folding native groups, and retain opaque collapse fields for prototype-like node IDs. Regression suite now has 111 tests.
+- Selected edge endpoint centers and the half of the handle overlapping a card now receive reconnect touches before card/group bodies, preventing accidental canvas panning when grabbing an endpoint.
+- Native Canvas / Canvas Enhance round-trip no longer writes packed runtime group snapshots to disk: saved canvases retain absolute children, full group bounds, collapse state, internal/external edges, unknown fields and ink. Missing current-collapse version markers are supplied without overwriting existing metadata versions. Opaque collapse metadata is retained across expand/save/reopen/recollapse.
 - File/link cards can be selected with the first tap to access editing controls; a subsequent tap opens the target.
 - Overview cards whose titles begin with a colored-circle emoji or `🎯` no longer render a duplicate status dot or reserve extra dot spacing.

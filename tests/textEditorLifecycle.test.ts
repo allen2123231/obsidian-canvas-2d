@@ -37,6 +37,26 @@ function fixture() {
 }
 
 describe("on-demand text editor lifecycle", () => {
+  it("keeps composition keystrokes inside the editor and commits Chinese text as one undo after composition", () => {
+    const { view, access, elements } = fixture();
+    access.openEditor("a");
+    const el = elements[0];
+    const keydown = el.listeners.get("keydown")!;
+    el.input("中文組");
+    keydown({ key: "Escape", isComposing: true, stopPropagation() {}, preventDefault() {} });
+    keydown({ key: "Enter", ctrlKey: true, isComposing: true, stopPropagation() {}, preventDefault() {} });
+    expect(el.removed).toBe(false);
+    el.input("中文組字完成");
+    keydown({ key: "Enter", ctrlKey: true, isComposing: false, stopPropagation() {}, preventDefault() {} });
+    expect(el.removed).toBe(true);
+    expect(JSON.parse(view.getViewData()).nodes[0].text).toBe("中文組字完成");
+    access.edits.undo();
+    expect(JSON.parse(view.getViewData()).nodes[0].text).toBe("original");
+    expect(access.edits.canUndo).toBe(false);
+    access.edits.redo();
+    expect(JSON.parse(view.getViewData()).nodes[0].text).toBe("中文組字完成");
+  });
+
   it("mounts just one editor, committing the previous editor when another card opens", () => {
     const { view, access, elements } = fixture();
     access.openEditor("a");

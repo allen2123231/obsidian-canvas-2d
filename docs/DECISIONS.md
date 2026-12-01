@@ -57,7 +57,7 @@ This log records key technical decisions, alternatives considered, and rationale
 - **Status**: Accepted
 - **Context**: Inspected `canvas-enhance` v1.0.13 (`joeytoday`) and real vault file `/sdcard/Documents/McpToolkit/MCP Toolkit 總覽.canvas` (35 nodes: 5 groups + 30 text cards, 15 edges) directly on Samsung Galaxy Tab S11.
 - **Observed Schema**:
-  - **Collapsible Group** (`node.type === "group"`):
+  - **Collapsible Group runtime model** (`node.type === "group"`):
     - `collapsed?: boolean`
     - `collapsedData?: { nodes: CanvasNode[]; edges: CanvasEdge[]; [key: string]: unknown }` — child node coordinates in `collapsedData.nodes` are stored **relative** to the group's `(x, y)` and offset back by `(+group.x, +group.y)` when expanded.
   - **Mindmap Subtree Collapse** (any node):
@@ -65,8 +65,10 @@ This log records key technical decisions, alternatives considered, and rationale
   - **Obsidian / Canvas Enhance Edge & Document Metadata**:
     - Edge fields: `fromFloating?: boolean`, `toFloating?: boolean`, `styleAttributes?: { path?: string | null; pathfindingMethod?: string }`
     - Document field: `metadata?: { version?: string; frontmatter?: Record<string, unknown> }`
-- **Decision**: Preserve all of these fields verbatim through `CanvasDataStore` (Phase 1), and adopt the exact `collapsed` / `collapsedData` / `mindmapCollapsed` representation in Phase 2 (`v0.2.0`) so collapsing a group or mindmap subtree on Tab S11 stays 100% compatible with `canvas-enhance` on Desktop Obsidian.
-- **Consequences**: Zero vendor lock-in and seamless round-trip between Desktop (`canvas-enhance`) and Tablet (`obsidian-canvas-2d`).
+- **Correction (2026-12-01)**: The initial observation conflated runtime and disk formats. Installed v1.0.13 registers `collapseNodes` before native import and `expandNodes` when requesting data for disk. Its disk JSON contains absolute child nodes and all edges at the top level, original group bounds, and `collapsed: true`; `collapsedData` is an in-memory packing structure. Writing packed data directly causes native import to discard external edges. Missing `metadata.version` also triggers legacy migration that overwrites `collapsed` from `isCollapsed`. Both defects reproduced on Tab S11; see `EDIT-001-20261201.md`.
+- **Decision**: `CanvasPersistence` converts native disk groups to compact relative-coordinate runtime groups on parse and expands a clone on serialization. Legacy packed files remain readable. Set the known `metadata.version = "1.0-1.0"` only when writing current collapse state with a missing version; preserve existing versions and metadata. Retain ordinary unknown document/node/edge/style fields and ink. Carry opaque operational `collapsedData` fields in `x-canvas-2d.collapsedGroupMetadata` across serialization and expand/re-collapse. Keep the reserved ink schema unchanged.
+- **Consequences**: Saved `.canvas` files remain readable with child nodes and complete edges in Native Canvas, even without Canvas Enhance. Compact 2D rendering and snapshot Undo/Redo continue using the runtime model. The original seamless-compatibility claim is replaced by fixture-specific real-device evidence; larger and overlapping group cases still need acceptance. Serialization canonicalizes operational group state rather than preserving its original JSON layout byte-for-byte.
+- **Pre-publication review (2026-12-01)**: Preserve native node/edge array ordering through fold/unfold because it carries stacking semantics. Disk folding uses strict full-bounds containment from a snapshot taken before nested groups compact, matching Canvas Enhance rather than the editor's center-based move-membership helper. Opaque collapse metadata uses own-property-safe access so arbitrary IDs such as `__proto__` survive. These corrections have focused regression coverage; broader device scene coverage remains bounded by the dated reports.
 
 ---
 
@@ -80,6 +82,7 @@ This log records key technical decisions, alternatives considered, and rationale
 ---
 
 ## ADR-008: Transient Alignment and Contextual Card Editing
+- **2026-12-01 refinement**: After selecting the nearest positional snap, show all coincident outer edges, merging duplicate spans rather than displaying only the single winning anchor. Prefer outer-edge guides over redundant center lines for equal-height/width cards. Resize compares both width and height within the existing 6-screen-pixel tolerance and shows paired horizontal/vertical dimension brackets. User's follow-up supersedes the initial `同高` text: render numbers only, using canvas-world size rounded to one decimal without trailing zeros or prefixes. Pointer travel remains unsnapped internally for natural escape. Hints remain transient renderer state, respect Settings/Alt bypass, and do not add alignment fields to `.canvas` data.
 - **Date**: 2026-11-30
 - **Status**: Accepted (new interactions awaiting device acceptance)
 - **Decision**: Snapshot visible stationary alignment targets once per object-drag gesture; snap nearest edges/centers within 6 CSS screen pixels. Maintain the unsnapped desired position separately to prevent sticky accumulated snapping. Move expanded group members by the same correction; exclude moving members and hidden/offscreen nodes. Draw transient guides on the existing canvas and keep them out of document serialization. Provide a persistent plugin setting and Alt bypass.
