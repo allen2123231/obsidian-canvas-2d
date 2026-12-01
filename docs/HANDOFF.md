@@ -50,12 +50,12 @@ Target for 120Hz smoothness: **90th percentile < 8.3ms**, **Janky frames < 1%**.
 
 ## 6. Release Process (BRAT-Compatible)
 1. Update `CHANGELOG.md` and `docs/DEVLOG.md`.
-2. Bump version & tag:
+2. Prepare the version on a feature branch, commit and merge through a green PR. Ensure package/lockfile/manifest versions match and `versions.json` contains the release version even when minimum Obsidian stays unchanged. Tag the verified main commit:
    ```powershell
-   npm.cmd version 0.1.0 -m "chore(release): v%s"
-   git push origin main --follow-tags
+   git tag 0.3.0
+   git push origin 0.3.0
    ```
-3. GitHub Actions `.github/workflows/release.yml` automatically builds and attaches `main.js`, `manifest.json`, and `styles.css` to the GitHub Release.
+3. GitHub Actions `.github/workflows/release.yml` automatically verifies/builds and attaches `main.js`, `manifest.json`, and `styles.css` to the GitHub Release. Use an unprefixed tag matching `manifest.version` for BRAT. Wait for the workflow, then read back the release and verify all three asset hashes before closing the release task.
 
 ## 7. Prompt Snippet for Handing Off to Another AI
 > Read `AGENTS.md`, `docs/DEVLOG.md`, and `docs/DECISIONS.md` first, check open GitHub Issues under the active Milestone, run `npm.cmd test`, and continue from the next item in `AGENTS.md §2`.

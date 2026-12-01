@@ -1,5 +1,11 @@
 # Follow-up Work
 
+## v0.4.0 / v0.5.0 — Custom format and editable article boards
+
+- **Status (2026-12-01):** User accepted direction; implementation pending. Follow [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and ADR-010 for dependencies, acceptance and TickTick mapping.
+- **Required outcome:** Custom primary storage, separate `.canvas` import/export, clean-vault independence, and direct board editing inside both Reading view and Live Preview. The extension remains to be selected. Prior EDIT-001 evidence does not certify these new workflows.
+- **Scope:** User-approved release sequence: v0.4.0 independent board, v0.5.0 editable article boards. Existing S-Pen/performance tasks move to future versions without a number/date; PERF-001 stays deferred. No freehand drawing implementation is claimed.
+
 ## PERF-001 — WebView / Android rendering tail latency
 
 - **Status:** Deferred by user request on 2026-11-30. Retain as unresolved; prioritize Phase 3 alignment and card editing now. Do not resume device tracing automatically during feature work.

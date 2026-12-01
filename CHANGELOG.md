@@ -5,7 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+First published plugin bundle, including the earlier viewer/collapse phases and Phase 3 tablet editing. Custom primary storage and editable article embeds are accepted future plans, not implemented features. Stable 120fps remains unverified; see PERF-001 and the dated device reports.
+
 ### Added
+- Organized the complete TickTick project with code-first titles, version parents, linked proposal notes and fixture-scoped completion states; retained existing task IDs.
+- Version-based development roadmap: v0.4.0 independent boards and v0.5.0 editable article boards; existing S-Pen/performance tasks retained for future versions. TickTick titles and redundant task tags cleaned up.
+- Accepted development plan (ADR-010) for a custom primary format, non-destructive `.canvas` import/export, independent entry points, and directly editable article embeds in Reading view and Live Preview. Planning only; runtime implementation pending.
 - Same-width resize snapping and paired horizontal brackets; width and height hints now display numeric canvas dimensions only, with no text prefix and at most one decimal. Width, bypass/Undo and numeric-rendering coverage brings the suite to 105 tests.
 - Same-height resize snapping with paired `同高` brackets on the compared cards; moving equally sized, aligned cards now shows both matching outer-edge guides. Added regressions for all corners, all LOD tolerances, escape and bypass (90 total tests).
 - Remaining EDIT-001 real-device workflow evidence and selected edge endpoint hit-priority regression coverage (82 total tests).
@@ -41,6 +48,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Unit tests for group and mindmap collapse (`tests/graphEngine.test.ts`, 13/13 total tests passing).
 
 ### Fixed
+- Release version registration now records every plugin version in `versions.json` even when the minimum Obsidian version stays unchanged; two isolated version-script regressions bring the suite to 113 tests.
 - Pre-publication review fixes preserve native node/edge array order, use strict original full bounds when folding native groups, and retain opaque collapse fields for prototype-like node IDs. Regression suite now has 111 tests.
 - Selected edge endpoint centers and the half of the handle overlapping a card now receive reconnect touches before card/group bodies, preventing accidental canvas panning when grabbing an endpoint.
 - Native Canvas / Canvas Enhance round-trip no longer writes packed runtime group snapshots to disk: saved canvases retain absolute children, full group bounds, collapse state, internal/external edges, unknown fields and ink. Missing current-collapse version markers are supplied without overwriting existing metadata versions. Opaque collapse metadata is retained across expand/save/reopen/recollapse.

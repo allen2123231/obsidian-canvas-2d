@@ -1,9 +1,9 @@
 {
   "id": "obsidian-canvas-2d",
   "name": "Canvas 2D Pro",
-  "version": "0.1.0-alpha.1",
+  "version": "0.3.0",
   "minAppVersion": "1.6.0",
-  "description": "High-performance 120Hz HTML5 2D Canvas engine for native .canvas files with collapsible groups, mindmap collapse, LOD overview, and S-Pen support.",
+  "description": "Tablet-first 2D Canvas editor with card editing, alignment snapping, collapsible groups, mindmap overview, Undo/Redo and S-Pen interactions.",
   "author": "allen2123231",
   "authorUrl": "https://github.com/allen2123231",
   "isDesktopOnly": false

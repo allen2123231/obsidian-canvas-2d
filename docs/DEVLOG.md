@@ -5,6 +5,42 @@
 
 ---
 
+## 2026-12-01 — Session 23: v0.3.0 Release Closeout
+
+- User requested completing v0.3.0, including the remaining REL-001 PR/merge/Issue #4 closeout and version publication. Prepared version 0.3.0 across package, lockfile, manifest and versions map, dated the release changelog and refreshed installation/release instructions.
+- Found that version-bump skipped a new release when its minimum Obsidian version already existed in the map. Changed registration to use the target release key and added isolated same-minimum/changed-minimum script regressions. Source suite now contains 113 tests across 15 files; final release gates and GitHub results are recorded in the closeout below.
+- Preserve the existing dated Tab S11 fixture acceptance and distinguish it from later source review fixes. No new tablet deployment or physical acceptance is claimed. PERF-001 stays deferred; custom format/independent mode/article editing remain v0.4.0/v0.5.0 plans.
+- Included the user's prior planning and TickTick organization documentation in this branch so the accepted direction survives merge. No future runtime functionality is claimed.
+
+---
+
+## 2026-12-01 — Session 22: Whole-List Organization and Code-First Titles
+
+- User requested codes first and organization of the entire project list, superseding Session 21's suffix naming. Updated all 28 existing tasks without creating/deleting tasks. Four roots now represent v0.3.0, v0.4.0 / IND-000, v0.5.0 / EMB-000 and FUT-000.
+- Classified loose settings, publication, Miro comparison and MCP proposals under future work; retained the original menu proposal as UX-002 under SPEN-002 with explicit overlap notes. Added missing codes, useful content and deterministic sibling order.
+- Marked EDIT-001 and COMPAT-001 completed against the existing dated Tab S11 fixture evidence, replacing the overly broad 100%-compatibility task wording. Completion does not certify later source builds, arbitrary scenes, independent mode or article embeds. REL-001 and version roots remain pending; PERF-001 remains deferred.
+- Read back all 28 updated tasks (26 active + 2 completed) and verified titles, hierarchy, ordering, content and statuses. No dates assigned; existing task IDs retained. Updated AGENTS and development plan; documentation-only checks, no runtime tests or implementation changes.
+
+---
+
+## 2026-12-01 — Session 21: Version-Based Planning and Task Tag Cleanup
+
+- User approved the proposed version structure and requested removing unnecessary tags. Reused existing TickTick roots: v0.3.0 editing closeout, v0.4.0 independent boards (IND-000), v0.5.0 editable article boards (EMB-000). Renamed the former S-Pen/performance v0.4.0 root to future versions unassigned, retaining its children; PERF-001 remains deferred.
+- Updated 13 planned subtasks to Chinese-first titles with code suffixes and logical sibling ordering. Removed four redundant task-tag associations in this project: `4` from two Phase 3 tasks and 「待分配」 from two inbox tasks. Shared account tag definitions remain intact.
+- Refreshed Phase 3 parent content from stale 66-test wording to the reviewed 111-test source snapshot with separately scoped 105-test device evidence. No tasks completed, dates assigned, runtime changes, release or GitHub milestone edits.
+- Synchronized AGENTS, development plan, README, FOLLOW_UP and changelog. Documentation-only validation; runtime tests not rerun.
+
+---
+
+## 2026-12-01 — Session 20: Custom Primary Format and Editable Article Plan
+
+- User explicitly accepted a custom primary format with `.canvas` import/export and direct article editing of boards/logic diagrams. Replaced the former no-custom-extension policy in AGENTS and recorded ADR-010; selected extension remains pending FMT-001.
+- Added `DEVELOPMENT_PLAN.md`: model/schema, safe persistence, independent entry points, shared document sessions, Canvas exchange with conversion reports, Reading view and Live Preview inline editors, and clean-vault/multiple-reference acceptance. Articles reference one board source; preview/fullscreen alone does not satisfy the final outcome.
+- Planning only: current runtime routing/storage remain unchanged. Existing 111-test source evidence and dated tablet acceptance remain scoped to their actual builds; no runtime tests rerun for this documentation change. PERF-001 remains deferred and existing v0.4.0 freehand tasks retain their scope.
+- TickTick 「🎨Canvas 2D Pro」 synchronization completed and read back: reused two proposal roots as IND-000 / EMB-000, reused the existing model question as MODEL-001 under IND-000, and added 12 subtasks. All 15 items are planned/incomplete with no start/due dates; each has dependencies and acceptance criteria. Actual task IDs are recorded in DEVELOPMENT_PLAN. Existing Phase 3 and v0.4.0 performance/freehand tasks were not modified. No release versions assigned.
+
+---
+
 ## 2026-12-01 — Session 19: Pre-Publication Review & Independence Discussion
 
 - User requested inspecting current modifications, committing/pushing to GitHub and discussing a fully self-sufficient plugin workflow. Scope remains the existing `feat/p3-editing-spen` branch; no main merge, release or product-policy change is authorized by the discussion alone.

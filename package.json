@@ -1,6 +1,6 @@
 {
   "name": "obsidian-canvas-2d",
-  "version": "0.1.0-alpha.1",
+  "version": "0.3.0",
   "description": "High-performance HTML5 2D Canvas engine for Obsidian .canvas files with Canvas Enhance collapse/LOD semantics and S-Pen support.",
   "main": "main.js",
   "type": "module",
