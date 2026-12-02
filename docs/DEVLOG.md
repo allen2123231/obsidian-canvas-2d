@@ -5,6 +5,48 @@
 
 ---
 
+## 2026-12-02 — v0.5.0 QA-002 and Reference Review
+
+- Added pen-driven article scrolling inside passive Live Preview board previews. ADB and physical S-Pen input verified the fix. The user edited the test board and disk readback matched. An ADB touch tap verified return to the article within 1 CSS px of the prior scroll position. See [QA-002 evidence](QA-002-20261202.md).
+- Review reproduced broken relocation and display edits for fenced boards in callouts and indented list items. The source scanner now preserves container prefixes on edit and skips indented examples outside lists. Typecheck, 129 tests and production build passed.
+
+## 2026-12-02 — v0.5.0 Tall Article Previews
+
+- Removed the fixed maximum height and added edge scrolling during resize. The frame retains its top-left camera and the note stays near the grip after release. Both preview modes allocate a canvas for the visible portion, with a small buffer.
+- Tab S11 native ADB touch grew a disposable preview from 240 to 3871 CSS px. The note persisted the height and camera, the board bytes were unchanged, and Reading view reopened at the same height with a 1965-device-pixel canvas while scrolled. Production build and 125 tests passed.
+
+## 2026-12-01 — v0.5.0 Read-Only Article UX
+
+- Added distinct icons for the existing and new board insertion commands. Both previously configured buttons rendered their new icons on Tab S11 after reopening Obsidian. Production build and 125 tests passed.
+
+- Added a Live Preview trash icon next to Open board. Tab S11 native touch input verified that it removes only the selected block among identical references, keeps the board bytes intact, and supports note Undo. Reading view hides the button. Hid Obsidian's overlapping Edit block shortcut on these embeds. Header gutter taps and Apply framing preserve the preview. The tablet bundle SHA-256 matched the local build. Typecheck, 125 tests and production build passed.
+
+- Simplified the framing toolbar to Fit whole board, Cancel framing and Apply framing. Pan/pinch, wheel and keyboard handle zoom. English titles and accessible labels replace the prior inline text. Tab S11 verified the three active icons, the two idle icons and unchanged Markdown after cancel. 123 tests passed.
+
+- Replaced the crop dialog with in-article framing. Each reference can save its own top-left world position and scale. Legacy region references still render. Native Tab S11 input panned and resized from 479 to 569 px with unchanged top pixels. CDP pinch redrew the preview. Done saved the camera and Cancel restored the prior pixels and Markdown. The board file remained byte-identical. 123 tests passed.
+
+- Added a bottom grip for live vertical resize in Live Preview. Release writes one Markdown edit, cancel restores the previous height, and the selected crop stays the same. Tab S11 native ADB touch verified 500→640 px, source byte equality, and the grip hidden in Reading view.
+
+- Replaced the Open board text with a labelled icon. Live Preview gained a height slider and a drag-to-crop dialog, scoped to the selected Markdown block. The preview clips beyond the selected region and Reading view hides the settings. Desktop verified two identical references were distinguished. Tab S11 native injected touch selected the crop, updated the height and confirmed the underlying board bytes were unchanged.
+
+- Follow-up tablet header QA: Obsidian's mobile styles displayed the unavailable Native Canvas action despite its hidden attribute. Scoped the visibility rule to Canvas 2D header actions and replaced the return arrow with a document icon. Rebuilt and verified both actions and article return in the Tab S11 isolated vault. All 121 tests passed.
+
+- User approved passive previews in Reading view and Live Preview. The preview creates neither an input controller nor a board edit session. The Open board button works across devices. Double-click is for desktop mouse input.
+- Return to article commits and saves the full board, then restores the original note and scroll. Vault changes refresh visible previews. Existing references, display settings and insertion commands still apply.
+- Windows isolated vault verified both modes, one explicit button, desktop double-click, ignored pen/touch double-taps, save, scroll restoration and preview refresh. Tab S11 isolated vault `Canvas2D-P5-QA` verified Live Preview, button opening and return through the host. Device bundle SHA-256 `14c25d3daf06d5532b0ef224de8479bda3752d0660ab0d0cdaf0b1222771c1ac` matched local. Physical tablet scroll/S-Pen checks and publication are pending.
+- 121 tests, typecheck and production build passed.
+
+---
+
+## 2026-12-01 — v0.5.0 Article Board Implementation
+
+- Extracted a shared canvas surface for full-page and Markdown hosts. Both article modes use Obsidian's Markdown code-block processor and the existing file-keyed board session. Board input is explicitly enabled within the article, and passive offscreen surfaces are released.
+- Implemented new/existing board insertion, vault-relative references, height and region settings, board/folder move updates, missing-source handling, and full-page opening. Live Preview shortcut checks left Markdown unchanged.
+- Windows Obsidian isolated-vault checks covered Reading view and Live Preview edits, full-page sync, Undo/Redo, open and closed note updates on file/folder moves, missing source, insertion and offscreen mount/unmount. Canvas core was disabled. 121 tests and the production build passed.
+- Prepared and opened isolated Android vault `Documents/Canvas2D-P5-QA` with only Canvas 2D Pro enabled and Canvas core disabled. The Reading view embed and inline editor opened on the tablet. Bundle SHA-256 matched local `a5801a009561d9439df43be9cef869904967f0b8b3efac9650c99a5c250086a7`. Physical IME/S-Pen acceptance, Android Live Preview and publication remain pending.
+
+---
+
 ## 2026-12-01 — v0.4.0 Shared Board History
 
 - Added one board session per open `.llc2d` vault file. Tabs refresh on committed edits and share Undo/Redo and a serialized save queue. A text edit or drag owns its transaction until completion or cancellation. Last close flushes pending changes and attempts recovery if the disk revision diverged.

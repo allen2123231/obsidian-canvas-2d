@@ -70,12 +70,12 @@ describe("primary board persistence and Canvas exchange", () => {
       expect(PrimaryBoard.parse(data).store.getNodes().find(n => n.id === "outside")?.color).toBe("6");
       return { path: "board (recovery).llc2d" };
     });
-    const plugin = { boardSessions: new WeakMap(), settings: { enableInkLayer: true }, createBoardCopy: recovery } as unknown as Canvas2DPlugin;
+    const plugin = { boardSessions: new WeakMap(), app: { vault }, settings: { enableInkLayer: true }, createBoardCopy: recovery } as unknown as Canvas2DPlugin;
     function open() {
       const view = new Canvas2DView({} as WorkspaceLeaf, plugin);
       Object.assign(view, { file, app: { vault } });
       view.setViewData(disk, true);
-      return { view, edits: (view as unknown as { edits: EditingSession }).edits };
+      return { view, edits: (view.surface as unknown as { edits: EditingSession }).edits };
     }
     const first = open();
     const second = open();
@@ -100,7 +100,7 @@ describe("primary board persistence and Canvas exchange", () => {
     const file = { extension: "llc2d", path: "board.llc2d" } as TFile;
     let disk = PrimaryBoard.create("board-1", source).serialize();
     const vault = { process: async (_file: TFile, replace: (current: string) => string) => (disk = replace(disk)) };
-    const plugin = { boardSessions: new WeakMap(), settings: { enableInkLayer: true } } as unknown as Canvas2DPlugin;
+    const plugin = { boardSessions: new WeakMap(), app: { vault }, settings: { enableInkLayer: true } } as unknown as Canvas2DPlugin;
     function open() {
       const view = new Canvas2DView({} as WorkspaceLeaf, plugin);
       Object.assign(view, { file, app: { vault } });
@@ -109,7 +109,7 @@ describe("primary board persistence and Canvas exchange", () => {
     }
     const a = open();
     const b = open();
-    const edits = (a as unknown as { edits: EditingSession }).edits;
+    const edits = (a.surface as unknown as { edits: EditingSession }).edits;
     edits.updateNode("outside", { color: "5" });
     await a.save();
     const updated = PrimaryBoard.parse(disk);
