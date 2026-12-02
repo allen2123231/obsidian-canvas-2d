@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-12-02 — v0.5.0 Release Closeout
+
+- Merged [PR #9](https://github.com/allen2123231/obsidian-canvas-2d/pull/9) at `5a6d00ed6502ae59f6c5f4e9d8377b8628ad68a2`. Branch CI, PR CI, and the tag release workflow passed. Downloaded and verified `main.js`, `manifest.json`, and `styles.css` from [release 0.5.0](https://github.com/allen2123231/obsidian-canvas-2d/releases/tag/0.5.0). JavaScript matched the QA-002 device build. Styles matched after normalizing Windows line endings. The manifest reports `0.5.0`.
+- TickTick confirmed completed status for EMB-000, EMB-001 through EMB-004, and QA-002.
+- The user confirmed physical S-Pen scrolling in Live Preview and reported that double-tapping a card shows the keyboard without direct handwriting anywhere on the board. The card editor focuses a text input for the device IME. Direct pen-to-text outside that input and freehand board annotation remain open.
+
 ## 2026-12-02 — v0.5.0 QA-002 and Reference Review
 
 - Added pen-driven article scrolling inside passive Live Preview board previews. ADB and physical S-Pen input verified the fix. The user edited the test board and disk readback matched. An ADB touch tap verified return to the article within 1 CSS px of the prior scroll position. See [QA-002 evidence](QA-002-20261202.md).
