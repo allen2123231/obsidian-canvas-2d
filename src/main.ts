@@ -8,6 +8,7 @@ import {
 } from "./settings/PluginSettings";
 import { CANVAS_2D_VIEW_TYPE, Canvas2DView } from "./view/Canvas2DView";
 import { MarkdownTabletEnhancer } from "./view/MarkdownTabletEnhancer";
+import { installBoardEmbeds } from "./view/BoardEmbed";
 
 export default class Canvas2DPlugin extends Plugin {
   settings: Canvas2DSettings = { ...DEFAULT_SETTINGS };
@@ -23,6 +24,7 @@ export default class Canvas2DPlugin extends Plugin {
 
     this.registerView(CANVAS_2D_VIEW_TYPE, (leaf) => new Canvas2DView(leaf, this));
     this.registerExtensions([BOARD_EXTENSION], CANVAS_2D_VIEW_TYPE);
+    installBoardEmbeds(this);
     this.registerEvent(this.app.vault.on("modify", file => {
       if (!(file instanceof TFile)) return;
       const session = this.boardSessions.get(file);
@@ -147,14 +149,16 @@ export default class Canvas2DPlugin extends Plugin {
     }
   }
 
-  private openBoard(file: TFile): Promise<void> {
+  openBoard(file: TFile, returnToArticle?: () => Promise<void>): Promise<void> {
     const opening = this.boardOpening.then(async () => {
       const existing = this.app.workspace.getLeavesOfType(CANVAS_2D_VIEW_TYPE)
         .find(leaf => leaf.getViewState().state?.file === file.path);
       const leaf = existing ?? this.app.workspace.getLeaf("tab");
       if (!existing) await leaf.openFile(file);
       await leaf.loadIfDeferred?.();
+      if (leaf.view instanceof Canvas2DView) leaf.view.setArticleReturn(returnToArticle);
       await this.app.workspace.revealLeaf(leaf);
+      this.app.workspace.setActiveLeaf(leaf, { focus: true });
     });
     this.boardOpening = opening.catch(() => {});
     return opening;

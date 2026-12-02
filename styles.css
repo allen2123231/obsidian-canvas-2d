@@ -1,5 +1,76 @@
 /* Canvas 2D Pro Plugin Styles — V2 Nord Frost (r=16 3D Tactile Surface) */
+.canvas-2d-embed {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.canvas-2d-embed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-2d-embed-header { padding: 8px; }
+.canvas-2d-embed-header > span { margin-inline-end: auto; overflow-wrap: anywhere; }
+.canvas-2d-embed-header > button { min-width: 36px; min-height: 36px; padding: 0 8px; }
+.cm-editor .cm-embed-block.cm-lang-canvas-2d > .embed-actions > .edit-block-button { display: none; }
+.canvas-2d-embed-header :is(.canvas-2d-embed-settings, .canvas-2d-embed-remove) { display: none; }
+.cm-editor .canvas-2d-embed-header :is(.canvas-2d-embed-settings, .canvas-2d-embed-remove) { display: inline-flex; }
+.canvas-2d-embed-remove { margin-inline-end: 12px; }
+.canvas-2d-framing-controls { display: none; gap: 6px; flex-wrap: wrap; }
+.cm-editor .canvas-2d-embed.is-framing .canvas-2d-framing-controls { display: flex; }
+.cm-editor .canvas-2d-embed.is-framing .canvas-2d-embed-settings,
+.cm-editor .canvas-2d-embed.is-framing .canvas-2d-embed-remove,
+.canvas-2d-embed.is-framing .canvas-2d-embed-open { display: none; }
+.canvas-2d-framing-controls > button { min-width: 36px; min-height: 36px; padding: 0 8px; }
+.canvas-2d-embed.is-framing .canvas-2d-embed-host {
+  touch-action: none;
+  cursor: grab;
+}
+.canvas-2d-embed.is-framing .canvas-2d-embed-host::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+  pointer-events: none;
+}
+.canvas-2d-embed.is-framing .canvas-2d-embed-resize { opacity: .45; pointer-events: none; }
+.canvas-2d-embed-host { position: relative; background: var(--canvas-background, #2E3440); }
+.canvas-2d-embed-resize { display: none; }
+.cm-editor .canvas-2d-embed-resize {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  touch-action: none;
+  cursor: ns-resize;
+  user-select: none;
+}
+.canvas-2d-embed-grip {
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--text-muted);
+  pointer-events: none;
+}
+.canvas-2d-embed-resize:is(:hover, :focus-visible, .is-dragging) > .canvas-2d-embed-grip {
+  background: var(--interactive-accent);
+}
+.canvas-2d-embed-preview {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 /* Prevent Obsidian Mobile from squashing the canvas via double keyboard padding-bottom */
+.workspace-leaf-content[data-type="canvas-2d-view"] .view-action[hidden] {
+  display: none !important;
+}
+
 .workspace-leaf-content[data-type="canvas-2d-view"] .view-content {
   position: relative !important;
   padding: 0 !important;

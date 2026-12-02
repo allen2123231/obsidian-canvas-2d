@@ -20,7 +20,7 @@ function open(data = raw, leaf = {} as WorkspaceLeaf) {
   const plugin = { settings: { enableInkLayer: true }, markBypassAutoOpen: vi.fn() };
   const view = new Canvas2DView(leaf, plugin as unknown as Canvas2DPlugin);
   view.setViewData(data, true);
-  return { view, access: view as unknown as ViewAccess, plugin };
+  return { view, access: { edits: (view.surface as unknown as Pick<ViewAccess, "edits">).edits, switchToNativeCanvas: () => (view as unknown as ViewAccess).switchToNativeCanvas() }, plugin };
 }
 
 function documentOf(view: Canvas2DView): JsonCanvasDocument {

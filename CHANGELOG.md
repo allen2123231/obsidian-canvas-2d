@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- Read-only `.llc2d` previews in Reading view and Live Preview. Open the full editor with the board icon or a desktop mouse double-click. The document icon saves and restores the article position.
+- Insert a new or existing board with separate commands and mobile toolbar icons. Moving a board or folder updates references. Missing boards show their path for recovery.
+- Resize the article frame in Live Preview by dragging its bottom grip. Holding the grip near the screen bottom scrolls the note and extends the frame without a fixed maximum height.
+- Set the visible area per reference using the three framing icons and pan, pinch, mouse wheel, or keyboard zoom. Resizing keeps the scale and top edge fixed.
+- Remove an individual preview with its trash icon. The article's Undo restores it.
+
+### Fixed
+
+- Scroll the article when a stylus drags across a passive Live Preview board on mobile.
+- Keep article board references editable and up to date when their fences are nested in callouts or indented list items.
+- Keep framing saves in the preview and hide Obsidian's overlapping source-edit shortcut on its header.
+- Hide unavailable full-board header actions on Obsidian Mobile.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

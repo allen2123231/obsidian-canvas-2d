@@ -31,7 +31,7 @@ function fixture() {
     { id: "b", type: "text", x: 500, y: 0, width: 300, height: 200, text: "other" },
   ], edges: [], metadata: { preserved: true } }), true);
   const elements: TextareaStub[] = [];
-  const access = view as unknown as EditorAccess;
+  const access = view.surface as unknown as EditorAccess;
   access.overlay = { createEl: () => { const el = new TextareaStub(); elements.push(el); return el; } };
   return { view, access, elements };
 }
